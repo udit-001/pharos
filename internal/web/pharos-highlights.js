@@ -430,10 +430,17 @@
 		overlay._closing = true;
 		overlay.classList.remove('pharos-hl-overlay--open');
 		document.removeEventListener('keydown', overlay._onKeyDown);
-		overlay.addEventListener('transitionend', function cb() {
-			overlay.removeEventListener('transitionend', cb);
+		var transitionMs = (parseFloat(getComputedStyle(overlay).transitionDuration) || 0) * 1000;
+		if (transitionMs === 0) {
 			overlay.remove();
-		});
+			return;
+		}
+		var timer = setTimeout(finish, transitionMs + 50);
+		overlay.addEventListener('transitionend', finish, { once: true });
+		function finish() {
+			clearTimeout(timer);
+			overlay.remove();
+		}
 	}
 
 	// ── 4. Per-mark tooltip ──
