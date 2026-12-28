@@ -39,44 +39,74 @@ type SidebarQuiz struct {
 	Title string
 }
 
-// GetSidebarData loads the workspace tree (lessons, records, refs) in their
-// lightweight sidebar projections. This is the deep interface: one call
-// replaces three separate Get* calls, and the caller gets only the fields
-// it needs. The workspace itself is already available on the WorkspaceStore.
+// GetSidebarData loads the workspace tree (lessons, records, refs, quizzes) in
+// their lightweight sidebar projections. It never reads body_text or quiz items.
 func (w *WorkspaceStore) GetSidebarData() (SidebarData, error) {
-	lessons, err := w.GetLessons()
+	lessons, err := w.sidebarLessons()
 	if err != nil {
 		return SidebarData{}, err
 	}
-	records, err := w.GetRecords()
+	records, err := w.sidebarRecords()
 	if err != nil {
 		return SidebarData{}, err
 	}
-	refs, err := w.GetRefs()
+	refs, err := w.sidebarRefs()
 	if err != nil {
 		return SidebarData{}, err
 	}
-	quizzes, err := w.GetQuizzes()
+	quizzes, err := w.sidebarQuizzes()
 	if err != nil {
 		return SidebarData{}, err
 	}
+	return SidebarData{Workspace: w.ws, Lessons: lessons, Records: records, Refs: refs, Quizzes: quizzes}, nil
+}
 
-	sl := make([]SidebarLesson, len(lessons))
-	for i, l := range lessons {
-		sl[i] = SidebarLesson{Seq: l.SequenceNumber, Slug: l.Slug, Title: l.Title}
-	}
-	sr := make([]SidebarRecord, len(records))
-	for i, r := range records {
-		sr[i] = SidebarRecord{Seq: r.SequenceNumber, Slug: r.Slug, Title: r.Title, Status: r.Status, Summary: r.Summary}
-	}
-	sf := make([]SidebarRef, len(refs))
-	for i, ref := range refs {
-		sf[i] = SidebarRef{Slug: ref.Slug, Title: ref.Title}
-	}
-	sq := make([]SidebarQuiz, len(quizzes))
-	for i, q := range quizzes {
-		sq[i] = SidebarQuiz{Slug: q.Slug, Title: q.Title}
-	}
+func (w *WorkspaceStore) sidebarLessons() ([]SidebarLesson, error) {
+	return sidebarQuery(w, "sidebar lesson",
+		"SELECT sequence_number, slug, title FROM lessons WHERE workspace_id = ? ORDER BY sequence_number ASC",
+		func(row interface{ Scan(...any) error }) (SidebarLesson, error) {
+			var l SidebarLesson
+			err := row.Scan(&l.Seq, &l.Slug, &l.Title)
+			return l, err
+		})
+}
 
-	return SidebarData{Workspace: w.ws, Lessons: sl, Records: sr, Refs: sf, Quizzes: sq}, nil
+func (w *WorkspaceStore) sidebarRecords() ([]SidebarRecord, error) {
+	return sidebarQuery(w, "sidebar record",
+		"SELECT sequence_number, slug, title, status, summary FROM learning_records WHERE workspace_id = ? ORDER BY sequence_number ASC",
+		func(row interface{ Scan(...any) error }) (SidebarRecord, error) {
+			var r SidebarRecord
+			err := row.Scan(&r.Seq, &r.Slug, &r.Title, &r.Status, &r.Summary)
+			return r, err
+		})
+}
+
+func (w *WorkspaceStore) sidebarRefs() ([]SidebarRef, error) {
+	return sidebarQuery(w, "sidebar ref",
+		"SELECT slug, title FROM references_t WHERE workspace_id = ? ORDER BY title ASC",
+		func(row interface{ Scan(...any) error }) (SidebarRef, error) {
+			var ref SidebarRef
+			err := row.Scan(&ref.Slug, &ref.Title)
+			return ref, err
+		})
+}
+
+func (w *WorkspaceStore) sidebarQuizzes() ([]SidebarQuiz, error) {
+	return sidebarQuery(w, "sidebar quiz",
+		"SELECT slug, title FROM quizzes WHERE workspace_id = ? ORDER BY title ASC",
+		func(row interface{ Scan(...any) error }) (SidebarQuiz, error) {
+			var q SidebarQuiz
+			err := row.Scan(&q.Slug, &q.Title)
+			return q, err
+		})
+}
+
+// sidebarQuery runs a workspace-scoped sidebar query and scans its rows.
+func sidebarQuery[T any](w *WorkspaceStore, label, query string, scan func(row interface{ Scan(...any) error }) (T, error)) ([]T, error) {
+	rows, err := w.db().Query(query, w.ws.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return scanRows(rows, label, scan)
 }
