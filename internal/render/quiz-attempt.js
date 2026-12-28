@@ -200,7 +200,6 @@
     btn.className = 'bg-blue-700 text-white text-sm font-medium py-2 px-4 rounded-lg cursor-not-allowed transition-colors disabled:opacity-40 disabled:cursor-not-allowed';
     btn.textContent = 'Check';
     btn.addEventListener('click', function() {
-      if (submitted) return;
       var sel = getSelectedIndex();
       if (sel < 0) return;
       submitChoice(q, sel);
@@ -226,8 +225,8 @@
       + '<button id="not-yet-btn" class="bg-red-600 text-white text-sm font-medium py-2 px-4 rounded-lg hover:bg-red-600/90 transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-red-600">Not yet</button>';
     actions.appendChild(gradeDiv);
     document.getElementById('got-it-btn').focus();
-    document.getElementById('got-it-btn').addEventListener('click', function() { if (submitted) return; submitRecall(q, true); });
-    document.getElementById('not-yet-btn').addEventListener('click', function() { if (submitted) return; submitRecall(q, false); });
+    document.getElementById('got-it-btn').addEventListener('click', function() { submitRecall(q, true); });
+    document.getElementById('not-yet-btn').addEventListener('click', function() { submitRecall(q, false); });
   }
   window._showGradeButtons = showGradeButtons;
 
@@ -255,6 +254,7 @@
   }
 
   function submitChoice(q, sel) {
+    if (submitted) return;
     submitted = true;
     disableButtons();
     var latency = Math.round(performance.now() - renderStartTime);
@@ -274,6 +274,7 @@
   }
 
   function submitRecall(q, isCorrect) {
+    if (submitted) return;
     submitted = true;
     disableButtons();
     var latency = Math.round(performance.now() - renderStartTime);
