@@ -1170,6 +1170,60 @@ func TestQuizAttemptAPIFlow(t *testing.T) {
 	}
 }
 
+func TestQuizPagesRejectAttemptFromAnotherQuiz(t *testing.T) {
+	env := newTestEnv(t)
+	wsStore, _ := env.store.Workspace("alpha")
+
+	q, err := wsStore.AddQuestion(db.Question{
+		Title:  "Shared question",
+		Mode:   "choice",
+		Config: `{"options":["yes","no"],"key":1}`,
+	}, "")
+	if err != nil {
+		t.Fatalf("seed question: %v", err)
+	}
+	quizA, err := wsStore.AddQuiz(db.Quiz{Title: "Quiz A", Items: `["` + q.Slug + `"]`})
+	if err != nil {
+		t.Fatalf("seed quiz A: %v", err)
+	}
+	quizB, err := wsStore.AddQuiz(db.Quiz{Title: "Quiz B", Items: `["` + q.Slug + `"]`})
+	if err != nil {
+		t.Fatalf("seed quiz B: %v", err)
+	}
+
+	rec := env.post(t, "/workspace/alpha/quiz/"+quizB.Slug+"/start", "")
+	if rec.Code != 303 {
+		t.Fatalf("start B status = %d, want 303", rec.Code)
+	}
+	attemptID := strings.TrimPrefix(rec.Header().Get("Location"), "/workspace/alpha/quiz/"+quizB.Slug+"/attempt/")
+	rec = env.post(t, "/api/attempt", `{"quiz_attempt_id":`+attemptID+`,"question_id":`+strconv.FormatInt(q.ID, 10)+`,"response":"1","latency_ms":100}`)
+	if rec.Code != 200 {
+		t.Fatalf("submit B status = %d; body: %s", rec.Code, rec.Body.String())
+	}
+
+	rec = env.get(t, "/workspace/alpha/quiz/"+quizA.Slug+"/attempt/"+attemptID)
+	if rec.Code != 404 {
+		t.Errorf("quiz A attempt page with quiz B attempt = %d, want 404; body: %s", rec.Code, rec.Body.String())
+	}
+	if strings.Contains(rec.Body.String(), "attempt-data") {
+		t.Error("quiz A attempt page rendered quiz B's attempt data")
+	}
+
+	rec = env.post(t, "/api/quiz-attempt/"+attemptID+"/complete", "")
+	if rec.Code != 200 {
+		t.Fatalf("complete B status = %d; body: %s", rec.Code, rec.Body.String())
+	}
+	rec = env.get(t, "/workspace/alpha/quiz/"+quizA.Slug+"/review/"+attemptID)
+	if rec.Code != 404 {
+		t.Errorf("quiz A review page with quiz B attempt = %d, want 404; body: %s", rec.Code, rec.Body.String())
+	}
+
+	rec = env.get(t, "/workspace/alpha/quiz/"+quizB.Slug+"/review/"+attemptID)
+	if rec.Code != 200 {
+		t.Errorf("quiz B review page for own attempt = %d, want 200; body: %s", rec.Code, rec.Body.String())
+	}
+}
+
 func TestQuizAttemptResumeSendsAnswerAndCorrectIndex(t *testing.T) {
 	env := newTestEnv(t)
 	wsStore, _ := env.store.Workspace("alpha")

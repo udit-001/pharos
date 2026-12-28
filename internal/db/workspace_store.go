@@ -718,15 +718,15 @@ func (w *WorkspaceStore) CreateQuizAttempt(quizID int64) (QuizAttempt, error) {
 	}, nil
 }
 
-// GetQuizAttempt fetches a single quiz attempt by ID.
-func (w *WorkspaceStore) GetQuizAttempt(id int64) (*QuizAttempt, error) {
+// GetQuizAttempt fetches a quiz attempt only if it belongs to quizID.
+func (w *WorkspaceStore) GetQuizAttempt(quizID, attemptID int64) (*QuizAttempt, error) {
 	row := w.db().QueryRow(
-		fmt.Sprintf("SELECT %s FROM quiz_attempts WHERE id = ?", quizAttemptColumns),
-		id,
+		fmt.Sprintf("SELECT %s FROM quiz_attempts WHERE id = ? AND quiz_id = ?", quizAttemptColumns),
+		attemptID, quizID,
 	)
 	a, err := scanQuizAttempt(row)
 	if err != nil {
-		return nil, fmt.Errorf("quiz attempt %d not found: %w", id, err)
+		return nil, fmt.Errorf("quiz attempt %d not found for quiz %d: %w", attemptID, quizID, err)
 	}
 	return &a, nil
 }

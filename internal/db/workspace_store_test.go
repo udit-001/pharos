@@ -316,7 +316,7 @@ func TestQuizAttemptLifecycle(t *testing.T) {
 	if err := alpha.CompleteQuizAttempt(qa.ID); err != nil {
 		t.Fatalf("CompleteQuizAttempt: %v", err)
 	}
-	got, _ := alpha.GetQuizAttempt(qa.ID)
+	got, _ := alpha.GetQuizAttempt(quiz.ID, qa.ID)
 	if got.Status != "completed" {
 		t.Errorf("status after complete = %q, want completed", got.Status)
 	}
@@ -658,6 +658,27 @@ func TestQuizLessonLinkErrors(t *testing.T) {
 	}
 }
 
+func TestGetQuizAttemptScopedToOwningQuiz(t *testing.T) {
+	store := newTestStore(t)
+	alpha := seedWorkspace(t, store, "alpha")
+	q, _ := alpha.AddQuestion(Question{
+		Title:  "q1",
+		Mode:   "choice",
+		Config: `{"options":["a","b"],"key":0}`,
+	}, "")
+	quizA, _ := alpha.AddQuiz(Quiz{Title: "Quiz A", Items: fmt.Sprintf(`["%s"]`, q.Slug)})
+	quizB, _ := alpha.AddQuiz(Quiz{Title: "Quiz B", Items: fmt.Sprintf(`["%s"]`, q.Slug)})
+	qa, _ := alpha.CreateQuizAttempt(quizA.ID)
+
+	got, err := alpha.GetQuizAttempt(quizA.ID, qa.ID)
+	if err != nil || got.ID != qa.ID {
+		t.Fatalf("GetQuizAttempt(owning quiz) = %v, %v; want attempt %d", got, err, qa.ID)
+	}
+	if _, err := alpha.GetQuizAttempt(quizB.ID, qa.ID); err == nil {
+		t.Error("expected error fetching attempt through a quiz that does not own it")
+	}
+}
+
 func TestQuizAttemptAbandon(t *testing.T) {
 	store := newTestStore(t)
 	alpha := seedWorkspace(t, store, "alpha")
@@ -674,7 +695,7 @@ func TestQuizAttemptAbandon(t *testing.T) {
 	if err := alpha.AbandonQuizAttempt(qa.ID); err != nil {
 		t.Fatalf("AbandonQuizAttempt: %v", err)
 	}
-	got, _ := alpha.GetQuizAttempt(qa.ID)
+	got, _ := alpha.GetQuizAttempt(quiz.ID, qa.ID)
 	if got.Status != "abandoned" {
 		t.Errorf("status = %q, want abandoned", got.Status)
 	}

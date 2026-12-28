@@ -1137,7 +1137,7 @@ func handleQuizAttemptPage(store *db.Store) http.HandlerFunc {
 			writeNotFound(w, nil, "Quiz not found", fmt.Sprintf("Quiz %q doesn't exist.", slug))
 			return
 		}
-		qa, err := wsStore.GetQuizAttempt(attemptID)
+		qa, err := wsStore.GetQuizAttempt(quiz.ID, attemptID)
 		if err != nil {
 			sd, _ := wsStore.GetSidebarData()
 			writeNotFound(w, &sd, "Attempt not found", "This quiz attempt could not be loaded.")
@@ -1226,7 +1226,7 @@ func handleQuizReviewPage(store *db.Store) http.HandlerFunc {
 			writeNotFound(w, nil, "Quiz not found", fmt.Sprintf("Quiz %q doesn't exist.", slug))
 			return
 		}
-		qa, err := wsStore.GetQuizAttempt(attemptID)
+		qa, err := wsStore.GetQuizAttempt(quiz.ID, attemptID)
 		if err != nil {
 			sd, _ := wsStore.GetSidebarData()
 			writeNotFound(w, &sd, "Attempt not found", "This quiz attempt could not be loaded.")
