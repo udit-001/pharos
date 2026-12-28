@@ -199,7 +199,12 @@ func captureCLIResult(t *testing.T, args []string) (string, error) {
 	r, w, _ := os.Pipe()
 	os.Stdout = w
 	defer func() { os.Stdout = orig }()
-	err := root.Execute()
+	cmd, err := root.ExecuteC()
+	// Cobra skips PersistentPostRunE on error; close the store the default
+	// hook opened so Windows can clean the temp DB after an exitError test.
+	if s, ok := cmd.Context().Value(ctxStore{}).(*db.Store); ok && s != nil {
+		_ = s.Close()
+	}
 	_ = w.Close()
 	var buf bytes.Buffer
 	_, _ = buf.ReadFrom(r)

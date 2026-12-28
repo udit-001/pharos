@@ -80,11 +80,11 @@ func acquireDBLock(dbPath string, exclusive bool) (*flock.Flock, error) {
 	return l, nil
 }
 
-// nowTimestamp returns the current UTC time as an RFC3339Nano string.
+// nowTimestamp returns the current UTC time as a fixed-width RFC3339 string.
 // This is the single source of truth for timestamp formatting across
 // all write paths, ensuring ORDER BY works correctly on TEXT columns.
 func nowTimestamp() string {
-	return time.Now().UTC().Format(time.RFC3339Nano)
+	return time.Now().UTC().Format("2006-01-02T15:04:05.000000000Z")
 }
 
 // SQL exposes the underlying *sql.DB for migration tooling (goose). It is
