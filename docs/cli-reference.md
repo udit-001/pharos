@@ -49,12 +49,12 @@ pharos workspace delete "<name>" --force # Skip confirmation prompt
 pharos lesson create "<title>" -w "<workspace>" --body-file <path>   # Create lesson with content
 pharos lesson list -w "<workspace>"                                   # List lessons
 pharos lesson list -w "<workspace>" --search "<q>"                    # Search lessons
-pharos lesson read <seq> -w "<workspace>"                             # Read lesson content
-pharos lesson read <seq> -w "<workspace>" --meta-only                 # Show metadata only
-pharos lesson show <seq> -w "<workspace>"                             # Open in web dashboard
-pharos lesson revise <seq> -w "<workspace>" --body-file <path>        # Revise lesson content
-pharos lesson revise <seq> -w "<workspace>" --title "<new>"           # Update lesson title
-pharos lesson revise <seq> -w "<workspace>" --summary "<new>"         # Update lesson summary
+pharos lesson read <slug> -w "<workspace>"                            # Read lesson content
+pharos lesson read <slug> -w "<workspace>" --meta-only                # Show metadata only
+pharos lesson show <slug> -w "<workspace>"                            # Open in web dashboard
+pharos lesson revise <slug> -w "<workspace>" --body-file <path>       # Revise lesson content
+pharos lesson revise <slug> -w "<workspace>" --title "<new>"          # Update lesson title
+pharos lesson revise <slug> -w "<workspace>" --summary "<new>"        # Update lesson summary
 ```
 
 ## Learning Records
@@ -158,7 +158,7 @@ Quizzes are DB-only ordered lists of question slugs. Taken in the web dashboard.
 ```bash
 pharos quiz create "<title>" -w "<ws>" --items "slug1,slug2"             # Create a quiz
 pharos quiz create "<title>" -w "<ws>" --items "slug1" --description "..."  # With description
-pharos quiz create "<title>" -w "<ws>" --items "slug1" --lesson <seq>    # Link to a lesson
+pharos quiz create "<title>" -w "<ws>" --items "slug1" --lesson <slug>   # Link to a lesson
 
 pharos quiz list -w "<workspace>"                   # List quizzes with best scores
 pharos quiz list -w "<workspace>" --weak            # Sort by lowest accuracy first
@@ -166,7 +166,7 @@ pharos quiz list -w "<workspace>" --limit N         # Max results
 pharos quiz read <slug> -w "<workspace>"            # Read quiz metadata and items
 pharos quiz show <slug> -w "<workspace>"            # Open quiz in web dashboard
 pharos quiz revise <slug> -w "<ws>" --items "slug1,slug2"  # Update items (blocks if in-progress attempts)
-pharos quiz revise <slug> -w "<ws>" --lesson <seq>         # Link/unlink lesson (0 to unlink)
+pharos quiz revise <slug> -w "<ws>" --lesson <slug>        # Link lesson (--lesson "" to unlink)
 pharos quiz attempts <slug> -w "<workspace>"        # Show attempt history and trend
 pharos quiz delete <slug> -w "<workspace>"          # Delete (blocks if in-progress attempts)
 ```
@@ -232,7 +232,7 @@ The CLI generates filenames automatically from titles:
 
 | Type       | Pattern                        | Example                         |
 |------------|--------------------------------|---------------------------------|
-| Lesson     | `0001-dash-case-name.html`      | `0001-sql-joins.html`           |
+| Lesson     | `<slug>.html`                   | `sql-joins.html`                |
 | Record     | `0001-dash-case-title.md`       | `0001-understood-inner-join.md` |
 | Reference  | Slug-based (from title)         | `notation-cheat-sheet.html`     |
 | Question   | Slug-based (from title)         | `what-is-a-join` (DB-only; stimulus HTML in `questions/`) |

@@ -9,7 +9,7 @@ import (
 )
 
 var lessonReadCmd = &cobra.Command{
-	Use:   "read <seq>",
+	Use:   "read <slug>",
 	Short: "Read a lesson's content and metadata",
 	Long: `Print a lesson's metadata and body content. Use --meta-only to skip the body.
 
