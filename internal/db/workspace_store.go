@@ -734,7 +734,7 @@ func (w *WorkspaceStore) GetQuizAttempt(id int64) (*QuizAttempt, error) {
 // GetQuizAttempts returns all attempts for a quiz, newest first.
 func (w *WorkspaceStore) GetQuizAttempts(quizID int64) ([]QuizAttempt, error) {
 	rows, err := w.db().Query(
-		fmt.Sprintf("SELECT %s FROM quiz_attempts WHERE quiz_id = ? ORDER BY started_at DESC", quizAttemptColumns),
+		fmt.Sprintf("SELECT %s FROM quiz_attempts WHERE quiz_id = ? ORDER BY started_at DESC, id DESC", quizAttemptColumns),
 		quizID,
 	)
 	if err != nil {

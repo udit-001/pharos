@@ -435,6 +435,10 @@ func TestGetQuizAttemptHistory(t *testing.T) {
 		t.Fatalf("CompleteQuizAttempt 2: %v", err)
 	}
 
+	if _, err := store.SQL().Exec("UPDATE quiz_attempts SET completed_at = ? WHERE quiz_id = ?", "2026-01-01T00:00:00.000000000Z", quiz.ID); err != nil {
+		t.Fatalf("pin completed_at: %v", err)
+	}
+
 	history, err := alpha.GetQuizAttemptHistory(quiz.ID)
 	if err != nil {
 		t.Fatalf("GetQuizAttemptHistory: %v", err)

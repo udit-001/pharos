@@ -125,6 +125,9 @@ func (w *WorkspaceStore) GetQuizAttemptHistory(quizID int64) ([]QuizAttemptScore
 		})
 	}
 	sort.Slice(out, func(i, j int) bool {
+		if out[i].CompletedAt == out[j].CompletedAt {
+			return out[i].ID < out[j].ID
+		}
 		return out[i].CompletedAt < out[j].CompletedAt
 	})
 	return out, nil

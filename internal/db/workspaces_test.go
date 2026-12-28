@@ -96,6 +96,9 @@ func TestContinueItemPicksMostRecentWorkspace(t *testing.T) {
 	if err := autismWs.SetLastViewed("lesson", autismLesson.Slug); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := store.SQL().Exec("UPDATE workspaces SET last_studied = ?", "2026-01-01T00:00:00.000000000Z"); err != nil {
+		t.Fatal(err)
+	}
 
 	ci, err := store.ContinueItem()
 	if err != nil {

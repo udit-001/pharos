@@ -23,7 +23,7 @@ func scanWorkspaces(rows RowScanner) ([]Workspace, error) {
 
 // GetWorkspaces returns all workspaces, newest first.
 func (s *Store) GetWorkspaces() ([]Workspace, error) {
-	rows, err := s.db.Query(fmt.Sprintf("SELECT %s FROM workspaces ORDER BY last_studied DESC", wsColumns))
+	rows, err := s.db.Query(fmt.Sprintf("SELECT %s FROM workspaces ORDER BY last_studied DESC, id DESC", wsColumns))
 	if err != nil {
 		return nil, err
 	}
