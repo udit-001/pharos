@@ -121,8 +121,8 @@ pharos asset create <filename> -w "<workspace>" --body-file <path>  # Create or 
 pharos asset delete <filename> -w "<workspace>"     # Remove an asset file
 ```
 
-Third-party libraries (mermaid, katex, vega, highlight.js, sql-workbench) are
-not assets — they live in a global cache the server fills and serves:
+Third-party libraries (mermaid, 3dmol, katex, vega, highlight.js, sql-workbench)
+are not assets — they live in a global cache the server fills and serves:
 
 ```bash
 pharos vendor sync                                  # Fill/verify the vendor cache (run by 'pharos start')

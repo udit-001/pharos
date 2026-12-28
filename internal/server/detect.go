@@ -23,6 +23,7 @@ type frameFeatures struct {
 	Quiz        bool // .q elements
 	Mermaid     bool // .mermaid containers
 	Vega        bool // [data-vega] charts
+	Mol3D       bool
 	Workbench   bool // <sql-workbench> custom element
 	Highlight   bool // pre code with a language-* class (opt-in)
 	Katex       bool // math delimiters in prose text
@@ -49,6 +50,7 @@ func detectFrameFeatures(html []byte) frameFeatures {
 	f.Quiz = doc.Find(".q").Length() > 0
 	f.Mermaid = doc.Find(".mermaid").Length() > 0
 	f.Vega = doc.Find("[data-vega]").Length() > 0
+	f.Mol3D = doc.Find(".viewer_3Dmoljs").Length() > 0
 	f.Workbench = doc.Find("sql-workbench").Length() > 0
 	f.Highlight = doc.Find(`pre code[class*="language-"]`).Length() > 0
 

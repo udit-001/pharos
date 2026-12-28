@@ -108,8 +108,9 @@ marker; the server wires everything else. The content-kind → marker dispatch
 table is canonical in [SKILL.md](SKILL.md#library-markers); this section holds
 the per-library detail.
 
-**If a chart, diagram, or highlighter doesn't render**, the vendor cache is
-likely missing that library — run `pharos vendor sync` while online and reload.
+**If a chart, diagram, 3D structure, or highlighter doesn't render**, the
+vendor cache is likely missing that library — run `pharos vendor sync` while
+online and reload.
 
 Chart specs, worked examples, and chart-type selection:
 [references/chart.md](references/chart.md).
@@ -125,6 +126,27 @@ containing one.
 Container background styles (rounded, padded, dark/light swap) are seeded in
 `assets/style.css`. Diagrams cap at `max-height: 65vh`; the expand button
 opens them full-size for readable detail.
+
+### 3Dmol.js
+
+Use 3Dmol.js for rotatable 3D protein and molecule structures. Add a container
+with the `viewer_3Dmoljs` class and an explicit height and width. The server
+detects it and loads 3Dmol.js from the vendor cache:
+
+```html
+<div class="viewer_3Dmoljs"
+     style="height: 420px; width: 100%; position: relative;"
+     data-pdb="1CRN"
+     data-backgroundalpha="0"
+     data-style="cartoon"></div>
+```
+
+`data-pdb` loads a structure from RCSB. This requires network access. For
+local data, set `data-href` to a workspace asset path such as
+`assets/1crn.pdb`. Set `data-type="pdb"`. Use `data-style` with
+`cartoon`, `stick`, `sphere`, `line`, or `surface`. The example uses a
+transparent background so the page theme shows through. Set
+`data-backgroundcolor` only when the viewer needs its own background.
 
 ### Highlight.js
 

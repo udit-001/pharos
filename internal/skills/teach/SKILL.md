@@ -97,6 +97,7 @@ Lessons never ship JavaScript for third-party features and never link CDN script
 |---|---|
 | Structure — flowchart, mindmap, sequence | `<div class="mermaid">…</div>` |
 | Quantities on axes — bar, line, scatter, histogram | `<div class="chart" data-vega="id">` + a `<script type="application/json">` spec |
+| 3D protein or molecule structure | `<div class="viewer_3Dmoljs" data-pdb="1CRN">…</div>` |
 | Math notation | `$…$` / `$$…$$` delimiters in prose |
 | Code | `<pre><code class="language-js">` — explicit language marker |
 | Copyable code block | `data-copy` on the `<pre>` |
@@ -125,7 +126,7 @@ HTML pages (lessons and references) are built from reusable **assets** in
 - **User components** — stylesheets, inline quiz widgets, simulators you author with
   `pharos asset create <filename> --body-file <path>`. Run `pharos asset list`
   before authoring; reuse an existing asset for every shared concern.
-- **Library markers** — mermaid, vega, katex, highlightjs are not assets and
+- **Library markers** — mermaid, vega, katex, 3dmol, highlightjs are not assets and
   not authored JS: author the [markers](#library-markers) and the server
   injects the libraries.
 

@@ -30,6 +30,10 @@ func init() {
 			Path:   "gh/udit-001/sql-workbench@v0.7.0/dist/sql-workbench.js",
 			SHA256: "53235115a831aee08469dba22f385c1b9dc95f19513e9ec08e8d68151a3b80b7"},
 
+		{Lib: "3dmol", Version: "3.0.0", File: "3Dmol-min.js",
+			Path:   "npm/3dmol@3.0.0/build/3Dmol-min.js",
+			SHA256: "a886e24944310cea8111915209efb2c1246e327858a898ad56ac90fccc314053"},
+
 		// highlight.js 11.11.1 — common build (language-* opt-in).
 		{Lib: "highlightjs", Version: "11.11.1", File: "highlight.min.js",
 			Path:   "gh/highlightjs/cdn-release@11.11.1/build/highlight.min.js",

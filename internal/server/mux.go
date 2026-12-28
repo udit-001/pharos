@@ -1847,6 +1847,10 @@ func vendoredStacks(feat frameFeatures) []string {
 			vendorScript("vega", "vega-theme.js"))
 	}
 
+	if feat.Mol3D && vendor.Available("3dmol", "3Dmol-min.js") {
+		tags = append(tags, vendorScript("3dmol", "3Dmol-min.js"))
+	}
+
 	if feat.Highlight && vendor.Available("highlightjs", "highlight.min.js") {
 		tags = append(tags,
 			vendorStyle("highlightjs", "highlight.css"),

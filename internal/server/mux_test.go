@@ -756,6 +756,37 @@ func TestVegaHighlightWorkbenchInjection(t *testing.T) {
 	}
 }
 
+func TestMol3DStackInjection(t *testing.T) {
+	env := newTestEnv(t)
+	env.emptyVendor(t)
+	wsStore, _ := env.store.Workspace("alpha")
+
+	mk := func(name, html string) {
+		os.WriteFile(filepath.Join(env.wsDir, "lessons", name), []byte(html), 0o644)
+		wsStore.AddLesson(db.Lesson{Title: name, Filename: name})
+	}
+	lesson := `<html><head></head><body><div class="viewer_3Dmoljs" data-pdb="1CRN" data-style="cartoon"></div></body></html>`
+
+	mk("mol-nolib.html", lesson)
+	rec := env.get(t, "/api/lesson-html/alpha/mol-nolib.html")
+	if strings.Contains(rec.Body.String(), "3Dmol-min.js") {
+		t.Error(".viewer_3Dmoljs without cached 3Dmol must not inject the library")
+	}
+
+	env.seedVendor(t, map[string]string{"3dmol/3Dmol-min.js": "/* 3dmol */"})
+	mk("mol-yes.html", lesson)
+	rec = env.get(t, "/api/lesson-html/alpha/mol-yes.html")
+	if !strings.Contains(rec.Body.String(), "/vendor/3dmol/3Dmol-min.js?v=") {
+		t.Error(".viewer_3Dmoljs should inject 3Dmol from the cache")
+	}
+
+	mk("mol-plain.html", `<html><head></head><body><p>plain</p></body></html>`)
+	rec = env.get(t, "/api/lesson-html/alpha/mol-plain.html")
+	if strings.Contains(rec.Body.String(), "3Dmol-min.js") {
+		t.Error("plain lesson should not inject 3Dmol")
+	}
+}
+
 // Serve-time dataset resolution (LEARN-234): a bare slug on the bench's
 // dataset attribute is the author's whole contract — the server resolves it
 // to the workspace datasets route when the dataset is installed, and leaves

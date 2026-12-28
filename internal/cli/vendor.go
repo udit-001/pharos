@@ -21,8 +21,8 @@ var vendorCmd = &cobra.Command{
 	Short: "Manage the global vendored-library cache",
 	Args:  cobra.NoArgs,
 	RunE:  runShowHelp,
-	Long: `Manage the global cache of third-party libraries (mermaid, katex,
-vega, highlight.js, sql-workbench).
+	Long: `Manage the global cache of third-party libraries (mermaid, 3dmol,
+katex, vega, highlight.js, sql-workbench).
 
 Vendored libraries live in one per-OS cache directory shared by every
 workspace — not in each workspace's assets/. The cache is pinned to
