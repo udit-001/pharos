@@ -25,8 +25,9 @@ func buildFTSQuery(s string) string {
 		if b.Len() > 0 {
 			b.WriteByte(' ')
 		}
-		b.WriteString(tok)
-		b.WriteByte('*')
+		b.WriteByte('"')
+		b.WriteString(strings.ReplaceAll(tok, `"`, `""`))
+		b.WriteString(`"*`)
 	}
 	return b.String()
 }
