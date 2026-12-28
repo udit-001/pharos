@@ -289,21 +289,23 @@
   document.addEventListener('visibilitychange', function () {
     if (document.visibilityState === 'hidden') {
       if (timer) { clearTimeout(timer); timer = null; }
-      flush();
+      flush(true);
     }
   });
 
   var batchSize = 50;
 
-  function flush() {
+  function flush(fromVisibility) {
     if (inflight || !pending.length) return;
     inflight = true;
     var batch = pending.slice(0, batchSize);
+    var payload = JSON.stringify({ events: batch });
+    var keepalive = !!fromVisibility && new Blob([payload]).size <= 60 * 1024;
     fetch(apiURL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ events: batch }),
-      keepalive: true, // the visibilitychange flush may outlive the page
+      body: payload,
+      keepalive: keepalive,
     }).then(function (res) {
       if (res.ok) {
         res.json().catch(function () { return {}; }).then(function (body) {
@@ -329,9 +331,16 @@
     }, retryFlush);
   }
 
+  function removeEvents(events) {
+    var ids = {};
+    for (var i = 0; i < events.length; i++) ids[events[i].id] = true;
+    pending = pending.filter(function (ev) { return !ids[ev.id]; });
+  }
+
   function dropBatch(batch) {
     inflight = false;
-    pending = pending.slice(batch.length);
+    removeEvents(batch);
+    batchSize = 50;
     retryMs = BACKOFF_START;
     idbSave();
     if (pending.length) flush();
@@ -341,7 +350,7 @@
     inflight = false;
     if (batch.length <= 1) {
       console.warn('[pharos-workbench] dropping oversized event', batch[0]);
-      pending = pending.slice(1);
+      removeEvents(batch);
       batchSize = 50;
       idbSave();
       if (pending.length) flush();
