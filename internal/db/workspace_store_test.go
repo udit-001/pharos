@@ -712,6 +712,45 @@ func TestQuizAttemptAbandon(t *testing.T) {
 	}
 }
 
+func TestSubmitAttemptRejectsQuestionOutsideQuiz(t *testing.T) {
+	store := newTestStore(t)
+	alpha := seedWorkspace(t, store, "alpha")
+	inQuiz, err := alpha.AddQuestion(Question{
+		Title:  "In quiz",
+		Mode:   "choice",
+		Config: `{"options":["a","b"],"key":0}`,
+	}, "")
+	if err != nil {
+		t.Fatalf("AddQuestion inQuiz: %v", err)
+	}
+	outsideQuiz, err := alpha.AddQuestion(Question{
+		Title:  "Outside quiz",
+		Mode:   "choice",
+		Config: `{"options":["a","b"],"key":0}`,
+	}, "")
+	if err != nil {
+		t.Fatalf("AddQuestion outsideQuiz: %v", err)
+	}
+	quiz, err := alpha.AddQuiz(Quiz{Title: "Quiz", Items: fmt.Sprintf(`["%s"]`, inQuiz.Slug)})
+	if err != nil {
+		t.Fatalf("AddQuiz: %v", err)
+	}
+	qa, err := alpha.CreateQuizAttempt(quiz.ID)
+	if err != nil {
+		t.Fatalf("CreateQuizAttempt: %v", err)
+	}
+
+	if _, err := alpha.SubmitAttempt(qa.ID, outsideQuiz.ID, "0", 100, nil); err == nil {
+		t.Error("expected error submitting a question outside the attempt's quiz")
+	}
+	if attempts, err := alpha.GetAttempts(qa.ID); err != nil || len(attempts) != 0 {
+		t.Errorf("attempts = %+v (err %v), want none after rejected submission", attempts, err)
+	}
+	if _, err := alpha.SubmitAttempt(qa.ID, inQuiz.ID, "0", 100, nil); err != nil {
+		t.Errorf("SubmitAttempt for quiz question: %v", err)
+	}
+}
+
 func TestChoiceConfigGrade(t *testing.T) {
 	cc := ChoiceConfig{Options: []string{"a", "b", "c"}, Key: 1}
 	cases := []struct {

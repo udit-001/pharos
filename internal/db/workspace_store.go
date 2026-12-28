@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/jmoiron/sqlx"
@@ -766,7 +767,8 @@ func (w *WorkspaceStore) GetAttempts(quizAttemptID int64) ([]Attempt, error) {
 }
 
 // SubmitAttempt records a single answer and returns the resulting Attempt
-// row. Returns an error if the parent quiz attempt is not in_progress.
+// row. Returns an error if the parent quiz attempt is not in_progress or if
+// the question is not part of the attempt's quiz.
 //
 // For choice mode: response is the selected option index; the server grades
 // it via Config.Grade() and clientCorrect is ignored.
@@ -791,10 +793,22 @@ func (w *WorkspaceStore) SubmitAttempt(quizAttemptID, questionID int64, response
 		return Attempt{}, fmt.Errorf("cannot submit to %s attempt", qa.Status)
 	}
 
+	quiz, err := w.GetQuizByID(qa.QuizID)
+	if err != nil {
+		return Attempt{}, fmt.Errorf("load quiz for attempt: %w", err)
+	}
+	items, err := quiz.ParseItems()
+	if err != nil {
+		return Attempt{}, err
+	}
+
 	// Resolve the question + config to determine grading mode.
 	question, err := w.GetQuestionByID(questionID)
 	if err != nil {
 		return Attempt{}, err
+	}
+	if !slices.Contains(items, question.Slug) {
+		return Attempt{}, fmt.Errorf("question %d is not part of quiz %d", questionID, qa.QuizID)
 	}
 	cfg, err := question.ParseConfig()
 	if err != nil {
@@ -1595,17 +1609,6 @@ func (s *Store) WorkspaceByID(id int64) (*WorkspaceStore, error) {
 		return nil, fmt.Errorf("workspace %d not found: %w", id, err)
 	}
 	return &WorkspaceStore{store: s, ws: ws}, nil
-}
-
-// QuizAttemptWorkspace resolves the workspace that owns a quiz attempt and
-// returns a scoped WorkspaceStore. Used by API handlers that receive only
-// an attempt ID (not a workspace name from the URL).
-func (s *Store) QuizAttemptWorkspace(attemptID int64) (*WorkspaceStore, error) {
-	var wsID int64
-	if err := s.db.Get(&wsID, "SELECT workspace_id FROM quiz_attempts WHERE id = ?", attemptID); err != nil {
-		return nil, fmt.Errorf("quiz attempt %d not found: %w", attemptID, err)
-	}
-	return s.WorkspaceByID(wsID)
 }
 
 // QuizDashboardData is the cross-workspace quiz summary for the dashboard.

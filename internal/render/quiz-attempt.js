@@ -3,6 +3,7 @@
   var data = JSON.parse(document.getElementById('attempt-data').textContent);
   var questions = data.questions;
   var attemptId = data.attemptId;
+  var attemptBase = '/workspace/' + encodeURIComponent(data.workspace) + '/quiz/' + encodeURIComponent(data.quizSlug) + '/attempt/' + attemptId;
   var answeredIds = {};
   var results = {};
   var responses = {};
@@ -261,10 +262,9 @@
   function sendAnswer(q, payload, onSuccess) {
     if (submitted) return;
     setSubmitting(true);
-    payload.quiz_attempt_id = attemptId;
     payload.question_id = q.id;
     payload.latency_ms = Math.round(performance.now() - renderStartTime);
-    fetch('/api/attempt', {
+    fetch(attemptBase + '/answer', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify(payload)
@@ -360,7 +360,7 @@
   }
 
   function completeAttempt() {
-    fetch('/api/quiz-attempt/' + attemptId + '/complete', {method: 'POST'})
+    fetch(attemptBase + '/complete', {method: 'POST'})
       .then(function(r) { if (!r.ok) throw new Error(); showCompletion(); })
       .catch(function() {
         var advBtn = document.getElementById('advance-btn');
@@ -393,7 +393,7 @@
 
   window.abandonQuiz = function() {
     if (!confirm('Quit this quiz? Your progress on unanswered questions will be lost.')) return;
-    fetch('/api/quiz-attempt/' + attemptId + '/abandon', {method: 'POST'})
+    fetch(attemptBase + '/abandon', {method: 'POST'})
       .then(function() { window.location.href = '/workspace/' + data.workspace + '/quizzes'; })
       .catch(function() { showError('Failed to quit. Please try again.'); });
   };

@@ -1137,8 +1137,8 @@ func TestQuizAttemptAPIFlow(t *testing.T) {
 	}
 
 	// Submit correct answer via API.
-	rec = env.post(t, "/api/attempt",
-		`{"quiz_attempt_id":`+attemptID+`,"question_id":`+strconv.FormatInt(q.ID, 10)+`,"response":"1","latency_ms":2000}`)
+	rec = env.post(t, "/workspace/alpha/quiz/geography/attempt/"+attemptID+"/answer",
+		`{"question_id":`+strconv.FormatInt(q.ID, 10)+`,"response":"1","latency_ms":2000}`)
 	if rec.Code != 200 {
 		t.Fatalf("submit status = %d; body: %s", rec.Code, rec.Body.String())
 	}
@@ -1147,7 +1147,7 @@ func TestQuizAttemptAPIFlow(t *testing.T) {
 	}
 
 	// Complete the attempt.
-	rec = env.post(t, "/api/quiz-attempt/"+attemptID+"/complete", "")
+	rec = env.post(t, "/workspace/alpha/quiz/geography/attempt/"+attemptID+"/complete", "")
 	if rec.Code != 200 {
 		t.Fatalf("complete status = %d; body: %s", rec.Code, rec.Body.String())
 	}
@@ -1163,8 +1163,8 @@ func TestQuizAttemptAPIFlow(t *testing.T) {
 	}
 
 	// State machine: submit to completed attempt → error.
-	rec = env.post(t, "/api/attempt",
-		`{"quiz_attempt_id":`+attemptID+`,"question_id":`+strconv.FormatInt(q.ID, 10)+`,"response":"0","latency_ms":100}`)
+	rec = env.post(t, "/workspace/alpha/quiz/geography/attempt/"+attemptID+"/answer",
+		`{"question_id":`+strconv.FormatInt(q.ID, 10)+`,"response":"0","latency_ms":100}`)
 	if rec.Code != 400 {
 		t.Errorf("submit to completed attempt should 400; got %d", rec.Code)
 	}
@@ -1196,7 +1196,33 @@ func TestQuizPagesRejectAttemptFromAnotherQuiz(t *testing.T) {
 		t.Fatalf("start B status = %d, want 303", rec.Code)
 	}
 	attemptID := strings.TrimPrefix(rec.Header().Get("Location"), "/workspace/alpha/quiz/"+quizB.Slug+"/attempt/")
-	rec = env.post(t, "/api/attempt", `{"quiz_attempt_id":`+attemptID+`,"question_id":`+strconv.FormatInt(q.ID, 10)+`,"response":"1","latency_ms":100}`)
+
+	rec = env.post(t, "/workspace/alpha/quiz/"+quizA.Slug+"/attempt/"+attemptID+"/answer",
+		`{"question_id":`+strconv.FormatInt(q.ID, 10)+`,"response":"1","latency_ms":100}`)
+	if rec.Code != 404 {
+		t.Errorf("answer via quiz A with quiz B attempt = %d, want 404; body: %s", rec.Code, rec.Body.String())
+	}
+	rec = env.post(t, "/workspace/alpha/quiz/"+quizA.Slug+"/attempt/"+attemptID+"/complete", "")
+	if rec.Code != 404 {
+		t.Errorf("complete via quiz A with quiz B attempt = %d, want 404; body: %s", rec.Code, rec.Body.String())
+	}
+	rec = env.post(t, "/workspace/alpha/quiz/"+quizA.Slug+"/attempt/"+attemptID+"/abandon", "")
+	if rec.Code != 404 {
+		t.Errorf("abandon via quiz A with quiz B attempt = %d, want 404; body: %s", rec.Code, rec.Body.String())
+	}
+	attemptIDNum, err := strconv.ParseInt(attemptID, 10, 64)
+	if err != nil {
+		t.Fatalf("parse attempt id %q: %v", attemptID, err)
+	}
+	if answers, err := wsStore.GetAttempts(attemptIDNum); err != nil || len(answers) != 0 {
+		t.Errorf("quiz B attempt answers = %+v (err %v), want none after rejected quiz A writes", answers, err)
+	}
+	if qa, err := wsStore.GetQuizAttempt(quizB.ID, attemptIDNum); err != nil || qa.Status != "in_progress" {
+		t.Errorf("quiz B attempt = %+v (err %v), want still in_progress", qa, err)
+	}
+
+	rec = env.post(t, "/workspace/alpha/quiz/"+quizB.Slug+"/attempt/"+attemptID+"/answer",
+		`{"question_id":`+strconv.FormatInt(q.ID, 10)+`,"response":"1","latency_ms":100}`)
 	if rec.Code != 200 {
 		t.Fatalf("submit B status = %d; body: %s", rec.Code, rec.Body.String())
 	}
@@ -1209,7 +1235,7 @@ func TestQuizPagesRejectAttemptFromAnotherQuiz(t *testing.T) {
 		t.Error("quiz A attempt page rendered quiz B's attempt data")
 	}
 
-	rec = env.post(t, "/api/quiz-attempt/"+attemptID+"/complete", "")
+	rec = env.post(t, "/workspace/alpha/quiz/"+quizB.Slug+"/attempt/"+attemptID+"/complete", "")
 	if rec.Code != 200 {
 		t.Fatalf("complete B status = %d; body: %s", rec.Code, rec.Body.String())
 	}
@@ -1258,13 +1284,13 @@ func TestQuizAttemptResumeSendsAnswerAndCorrectIndex(t *testing.T) {
 	loc := rec.Header().Get("Location")
 	attemptID := strings.TrimPrefix(loc, "/workspace/alpha/quiz/resume-check/attempt/")
 
-	rec = env.post(t, "/api/attempt",
-		`{"quiz_attempt_id":`+attemptID+`,"question_id":`+strconv.FormatInt(choiceQ.ID, 10)+`,"response":"0","latency_ms":100}`)
+	rec = env.post(t, "/workspace/alpha/quiz/resume-check/attempt/"+attemptID+"/answer",
+		`{"question_id":`+strconv.FormatInt(choiceQ.ID, 10)+`,"response":"0","latency_ms":100}`)
 	if rec.Code != 200 {
 		t.Fatalf("submit choice status = %d; body: %s", rec.Code, rec.Body.String())
 	}
-	rec = env.post(t, "/api/attempt",
-		`{"quiz_attempt_id":`+attemptID+`,"question_id":`+strconv.FormatInt(recallQ.ID, 10)+`,"correct":false,"latency_ms":100}`)
+	rec = env.post(t, "/workspace/alpha/quiz/resume-check/attempt/"+attemptID+"/answer",
+		`{"question_id":`+strconv.FormatInt(recallQ.ID, 10)+`,"correct":false,"latency_ms":100}`)
 	if rec.Code != 200 {
 		t.Fatalf("submit recall status = %d; body: %s", rec.Code, rec.Body.String())
 	}

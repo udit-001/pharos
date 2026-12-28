@@ -197,9 +197,9 @@ func newBrokeredMux(store *db.Store, devCSS bool) (http.Handler, *Broker) {
 	mux.HandleFunc("GET /api/lesson-html/{name}/assets/{file...}", handleAssetFile(store))
 	mux.HandleFunc("GET /api/ref-html/{name}/assets/{file...}", handleAssetFile(store))
 	mux.HandleFunc("GET /api/question-html/{name}/assets/{file...}", handleAssetFile(store))
-	mux.HandleFunc("POST /api/attempt", jsonHandler(handleSubmitAttempt(store)))
-	mux.HandleFunc("POST /api/quiz-attempt/{id}/complete", jsonHandler(handleCompleteQuizAttempt(store)))
-	mux.HandleFunc("POST /api/quiz-attempt/{id}/abandon", jsonHandler(handleAbandonQuizAttempt(store)))
+	mux.HandleFunc("POST /workspace/{name}/quiz/{slug}/attempt/{attemptID}/answer", jsonHandler(handleSubmitAttempt(store)))
+	mux.HandleFunc("POST /workspace/{name}/quiz/{slug}/attempt/{attemptID}/complete", jsonHandler(handleCompleteQuizAttempt(store)))
+	mux.HandleFunc("POST /workspace/{name}/quiz/{slug}/attempt/{attemptID}/abandon", jsonHandler(handleAbandonQuizAttempt(store)))
 
 	// Live-sync: CLI mutations broadcast through the broker; the
 	// dashboard subscribes via SSE. See events.go.
@@ -1294,10 +1294,34 @@ func handleQuizReviewPage(store *db.Store) http.HandlerFunc {
 	}
 }
 
+func resolveQuizAttempt(store *db.Store, w http.ResponseWriter, r *http.Request) (*db.WorkspaceStore, *db.QuizAttempt, bool) {
+	ws, err := store.Workspace(r.PathValue("name"))
+	if err != nil {
+		jsonError(w, "quiz attempt not found", http.StatusNotFound)
+		return nil, nil, false
+	}
+	quiz, err := ws.GetQuizBySlug(r.PathValue("slug"))
+	if err != nil {
+		jsonError(w, "quiz attempt not found", http.StatusNotFound)
+		return nil, nil, false
+	}
+	attemptID, _ := strconv.ParseInt(r.PathValue("attemptID"), 10, 64)
+	qa, err := ws.GetQuizAttempt(quiz.ID, attemptID)
+	if err != nil {
+		jsonError(w, "quiz attempt not found", http.StatusNotFound)
+		return nil, nil, false
+	}
+	return ws, qa, true
+}
+
 func handleSubmitAttempt(store *db.Store) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		wsStore, qa, ok := resolveQuizAttempt(store, w, r)
+		if !ok {
+			return
+		}
+
 		var body struct {
-			QuizAttemptID int64  `json:"quiz_attempt_id"`
 			QuestionID    int64  `json:"question_id"`
 			Response      string `json:"response"`
 			LatencyMs     int    `json:"latency_ms"`
@@ -1308,13 +1332,7 @@ func handleSubmitAttempt(store *db.Store) http.HandlerFunc {
 			return
 		}
 
-		wsStore, err := store.QuizAttemptWorkspace(body.QuizAttemptID)
-		if err != nil {
-			jsonError(w, "quiz attempt not found", http.StatusNotFound)
-			return
-		}
-
-		att, err := wsStore.SubmitAttempt(body.QuizAttemptID, body.QuestionID, body.Response, body.LatencyMs, body.ClientCorrect)
+		att, err := wsStore.SubmitAttempt(qa.ID, body.QuestionID, body.Response, body.LatencyMs, body.ClientCorrect)
 		if err != nil {
 			jsonError(w, err.Error(), http.StatusBadRequest)
 			return
@@ -1351,30 +1369,26 @@ func mustParseConfig(q *db.Question) (db.ChoiceConfig, bool) {
 
 func handleCompleteQuizAttempt(store *db.Store) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
-		wsStore, err := store.QuizAttemptWorkspace(id)
-		if err != nil {
-			jsonError(w, "quiz attempt not found", http.StatusNotFound)
+		wsStore, qa, ok := resolveQuizAttempt(store, w, r)
+		if !ok {
 			return
 		}
-		if err := wsStore.CompleteQuizAttempt(id); err != nil {
+		if err := wsStore.CompleteQuizAttempt(qa.ID); err != nil {
 			jsonError(w, err.Error(), http.StatusBadRequest)
 			return
 		}
-		correct, total := wsStore.ScoreAttempt(id)
+		correct, total := wsStore.ScoreAttempt(qa.ID)
 		jsonResponse(w, map[string]any{"ok": true, "correct": correct, "total": total})
 	}
 }
 
 func handleAbandonQuizAttempt(store *db.Store) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
-		wsStore, err := store.QuizAttemptWorkspace(id)
-		if err != nil {
-			jsonError(w, "quiz attempt not found", http.StatusNotFound)
+		wsStore, qa, ok := resolveQuizAttempt(store, w, r)
+		if !ok {
 			return
 		}
-		if err := wsStore.AbandonQuizAttempt(id); err != nil {
+		if err := wsStore.AbandonQuizAttempt(qa.ID); err != nil {
 			jsonError(w, err.Error(), http.StatusBadRequest)
 			return
 		}
