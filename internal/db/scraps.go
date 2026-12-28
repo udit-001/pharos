@@ -1,6 +1,8 @@
 package db
 
 import (
+	"database/sql"
+	"errors"
 	"fmt"
 	"strings"
 )
@@ -43,14 +45,25 @@ func scanTags(rows RowScanner) ([]Tag, error) {
 
 // CreateScrap creates a new active scrap. Title is required and drives the
 // stable slug (derived once via Slugify). The listed tag names are attached;
-// any that don't already exist are auto-created with an empty description.
+// tags must already exist, and all writes happen in one transaction.
 func (s *Store) CreateScrap(title, body string, tagNames []string) (Scrap, error) {
 	slug := Slugify(title)
 	if slug == "" {
 		return Scrap{}, fmt.Errorf("scrap title must produce a slug")
 	}
 
-	res, err := s.db.Exec(
+	tx, err := s.db.Begin()
+	if err != nil {
+		return Scrap{}, fmt.Errorf("begin tx: %w", err)
+	}
+	defer tx.Rollback()
+
+	tags, err := resolveScrapTags(tx, tagNames)
+	if err != nil {
+		return Scrap{}, err
+	}
+
+	res, err := tx.Exec(
 		"INSERT INTO scraps (slug, title, body, status) VALUES (?, ?, ?, 'active')",
 		slug, title, body,
 	)
@@ -62,12 +75,13 @@ func (s *Store) CreateScrap(title, body string, tagNames []string) (Scrap, error
 		return Scrap{}, err
 	}
 
-	if len(tagNames) > 0 {
-		if err := s.setScrapTags(id, tagNames); err != nil {
-			return Scrap{}, err
-		}
+	if err := setScrapTags(tx, id, tags); err != nil {
+		return Scrap{}, err
 	}
 
+	if err := tx.Commit(); err != nil {
+		return Scrap{}, fmt.Errorf("commit scrap: %w", err)
+	}
 	return s.ScrapBySlug(slug)
 }
 
@@ -145,9 +159,15 @@ func (s *Store) SearchScraps(query, status string) ([]Scrap, error) {
 // append-only. The slug never changes (stable find-then-update handle); a
 // changed title does not regenerate it.
 func (s *Store) UpdateScrap(slug string, title, body *string, status *string, tags *[]string) (Scrap, error) {
-	current, err := s.ScrapBySlug(slug)
+	tx, err := s.db.Begin()
 	if err != nil {
-		return Scrap{}, err
+		return Scrap{}, fmt.Errorf("begin tx: %w", err)
+	}
+	defer tx.Rollback()
+
+	current, err := scanScrap(tx.QueryRow("SELECT "+scrapColumns+" FROM scraps WHERE slug = ?", slug))
+	if err != nil {
+		return Scrap{}, fmt.Errorf("scrap %q not found: %w", slug, err)
 	}
 
 	newTitle := current.Title
@@ -163,7 +183,15 @@ func (s *Store) UpdateScrap(slug string, title, body *string, status *string, ta
 		newStatus = *status
 	}
 
-	_, err = s.db.Exec(
+	var resolved []Tag
+	if tags != nil {
+		resolved, err = resolveScrapTags(tx, *tags)
+		if err != nil {
+			return Scrap{}, err
+		}
+	}
+
+	_, err = tx.Exec(
 		"UPDATE scraps SET title = ?, body = ?, status = ?, updated_at = ? WHERE id = ?",
 		newTitle, newBody, newStatus, nowTimestamp(), current.ID,
 	)
@@ -172,11 +200,14 @@ func (s *Store) UpdateScrap(slug string, title, body *string, status *string, ta
 	}
 
 	if tags != nil {
-		if err := s.setScrapTags(current.ID, *tags); err != nil {
+		if err := setScrapTags(tx, current.ID, resolved); err != nil {
 			return Scrap{}, err
 		}
 	}
 
+	if err := tx.Commit(); err != nil {
+		return Scrap{}, fmt.Errorf("commit scrap: %w", err)
+	}
 	return s.ScrapBySlug(slug)
 }
 
@@ -193,29 +224,35 @@ func (s *Store) DeleteScrap(slug string) error {
 	return nil
 }
 
-// setScrapTags replaces the tag association set for a scrap. Each name must
-// already exist as a Tag — the agent creates tags deliberately with a
-// description via tag create (a bare auto-created string adds no information,
-// LEARN-179). Detaching a tag does NOT delete the Tag object — it only severs
-// the association.
-func (s *Store) setScrapTags(scrapID int64, tagNames []string) error {
-	if _, err := s.db.Exec("DELETE FROM scrap_tags WHERE scrap_id = ?", scrapID); err != nil {
-		return fmt.Errorf("clear scrap tags: %w", err)
-	}
+func resolveScrapTags(tx *sql.Tx, tagNames []string) ([]Tag, error) {
+	var tags []Tag
 	for _, name := range tagNames {
 		if strings.TrimSpace(name) == "" {
 			continue
 		}
-		tag, err := s.TagByName(name)
+		tag, err := scanTag(tx.QueryRow("SELECT "+tagColumns+" FROM tags WHERE name = ?", name))
 		if err != nil {
-			return fmt.Errorf("tag %q does not exist — create it first with 'pharos tag create %q --description ...'",
-				name, name)
+			if errors.Is(err, sql.ErrNoRows) {
+				return nil, fmt.Errorf("tag %q does not exist — create it first with 'pharos tag create %q --description ...'",
+					name, name)
+			}
+			return nil, fmt.Errorf("look up tag %q: %w", name, err)
 		}
-		if _, err := s.db.Exec(
+		tags = append(tags, tag)
+	}
+	return tags, nil
+}
+
+func setScrapTags(tx *sql.Tx, scrapID int64, tags []Tag) error {
+	if _, err := tx.Exec("DELETE FROM scrap_tags WHERE scrap_id = ?", scrapID); err != nil {
+		return fmt.Errorf("clear scrap tags: %w", err)
+	}
+	for _, tag := range tags {
+		if _, err := tx.Exec(
 			"INSERT OR IGNORE INTO scrap_tags (scrap_id, tag_id) VALUES (?, ?)",
 			scrapID, tag.ID,
 		); err != nil {
-			return fmt.Errorf("attach tag %q: %w", name, err)
+			return fmt.Errorf("attach tag %q: %w", tag.Name, err)
 		}
 	}
 	return nil

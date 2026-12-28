@@ -237,6 +237,42 @@ func TestScrapAttachUnknownTagRejected(t *testing.T) {
 	} else if !strings.Contains(err.Error(), "does-not-exist") {
 		t.Errorf("error should name the missing tag, got: %v", err)
 	}
+	if _, err := store.ScrapBySlug("must-fail"); err == nil {
+		t.Errorf("failed create with unknown tag must not leave a scrap behind")
+	}
+}
+
+func TestScrapUpdateUnknownTagPreservesScrapAndTags(t *testing.T) {
+	store := newTestStore(t)
+	mkTags(t, store, "a")
+	sc, err := store.CreateScrap("original", "old body", []string{"a"})
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+
+	title := "changed"
+	body := "changed body"
+	status := ScrapStatusDone
+	if _, err := store.UpdateScrap(sc.Slug, &title, &body, &status, &[]string{"a", "typo"}); err == nil {
+		t.Fatalf("expected error for unknown tag, got nil")
+	} else if !strings.Contains(err.Error(), "typo") {
+		t.Errorf("error should name the missing tag, got: %v", err)
+	}
+
+	got, err := store.ScrapBySlug(sc.Slug)
+	if err != nil {
+		t.Fatalf("get after failed update: %v", err)
+	}
+	if got.Title != "original" || got.Body != "old body" || got.Status != ScrapStatusActive {
+		t.Errorf("failed update changed scrap fields: title=%q body=%q status=%q", got.Title, got.Body, got.Status)
+	}
+	tags, err := store.TagsForScrap(sc.Slug)
+	if err != nil {
+		t.Fatalf("tags after failed update: %v", err)
+	}
+	if len(tags) != 1 || tags[0].Name != "a" {
+		t.Errorf("failed update changed tags: %+v", tags)
+	}
 }
 
 func TestScrapFPSCleanTitleProducesSlug(t *testing.T) {
