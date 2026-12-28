@@ -8,6 +8,7 @@ import (
 
 	"github.com/udit-001/pharos/internal/config"
 	"github.com/udit-001/pharos/internal/db"
+	"github.com/udit-001/pharos/internal/testenv"
 )
 
 // LEARN-235: `init --force` deletes pharos.db/-wal/-shm — the exact file-level
@@ -15,7 +16,7 @@ import (
 // incident. While any Pharos process (server or CLI verb) holds the shared db
 // lock, the recreate must refuse loudly instead of deleting the WAL.
 func TestInitForceRefusesWhileDatabaseOpen(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	testenv.Sandbox(t)
 	dataDir := t.TempDir()
 	if err := config.Save(&config.Config{DataDir: dataDir}); err != nil {
 		t.Fatal(err)
@@ -44,7 +45,7 @@ func TestInitForceRefusesWhileDatabaseOpen(t *testing.T) {
 }
 
 func TestInitForceSucceedsWhenNoHolder(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	testenv.Sandbox(t)
 	dataDir := t.TempDir()
 	if err := config.Save(&config.Config{DataDir: dataDir}); err != nil {
 		t.Fatal(err)

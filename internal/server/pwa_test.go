@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/udit-001/pharos/internal/config"
+	"github.com/udit-001/pharos/internal/testenv"
 	"github.com/udit-001/pharos/internal/web"
 )
 
@@ -56,7 +57,7 @@ func TestSetupPageNoCache(t *testing.T) {
 }
 
 func TestPWAInstalledPostWritesRecord(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	testenv.Sandbox(t)
 	env := newTestEnv(t)
 
 	rec := env.post(t, "/api/pwa/installed", `{"origin":"http://127.0.0.1:9090"}`)
@@ -82,7 +83,7 @@ func TestPWAInstalledPostWritesRecord(t *testing.T) {
 	}
 
 	// The file must be readable back via the config package.
-	// ConfigDir is derived from XDG_CONFIG_HOME, matching the server's
+	// ConfigDir resolves inside the sandbox, matching the server's
 	// process env (the CLI inherits the same env to the daemon).
 	fetched, err := config.ReadPWAFile()
 	if err != nil {
@@ -111,7 +112,7 @@ func TestPWAInstalledPostBrowserSniffing(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+			testenv.Sandbox(t)
 			env := newTestEnv(t)
 			rec := httptestRec(t, env.mux, "POST", "/api/pwa/installed", `{"origin":"http://127.0.0.1:9090"}`, tt.ua)
 			if rec.Code != http.StatusOK {
@@ -143,7 +144,7 @@ func TestPWAInstalledPostBadOrigin(t *testing.T) {
 }
 
 func TestPWAInstalledGetAbsent(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	testenv.Sandbox(t)
 	env := newTestEnv(t)
 	rec := env.get(t, "/api/pwa/installed")
 	if rec.Code != http.StatusNotFound {
@@ -152,7 +153,7 @@ func TestPWAInstalledGetAbsent(t *testing.T) {
 }
 
 func TestPWAInstalledGetReturnsRecord(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	testenv.Sandbox(t)
 	env := newTestEnv(t)
 
 	// Write a record via POST, then confirm GET returns it.

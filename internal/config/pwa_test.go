@@ -4,10 +4,12 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/udit-001/pharos/internal/testenv"
 )
 
 func TestPWAFileRoundtrip(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	testenv.Sandbox(t)
 	want := PWAInstalled{Installed: true, Origin: "http://127.0.0.1:9090", Browser: "Edge", At: "2026-09-15T21:00:00Z"}
 	if err := WritePWAFile(want); err != nil {
 		t.Fatalf("WritePWAFile: %v", err)
@@ -22,7 +24,7 @@ func TestPWAFileRoundtrip(t *testing.T) {
 }
 
 func TestReadPWAFileAbsent(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	testenv.Sandbox(t)
 	got, err := ReadPWAFile()
 	if err != nil || got != nil {
 		t.Fatalf("ReadPWAFile = %v, %v; want nil, nil", got, err)
@@ -30,7 +32,7 @@ func TestReadPWAFileAbsent(t *testing.T) {
 }
 
 func TestReadPWAFileCorruptIsAbsent(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	testenv.Sandbox(t)
 	if err := os.MkdirAll(ConfigDir(), 0o755); err != nil {
 		t.Fatalf("mkdir config dir: %v", err)
 	}
@@ -44,7 +46,7 @@ func TestReadPWAFileCorruptIsAbsent(t *testing.T) {
 }
 
 func TestWritePWAFileAtomicNoTempLeftover(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	testenv.Sandbox(t)
 	if err := WritePWAFile(PWAInstalled{Installed: true}); err != nil {
 		t.Fatalf("WritePWAFile: %v", err)
 	}

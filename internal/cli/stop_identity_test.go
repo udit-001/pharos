@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/udit-001/pharos/internal/config"
+	"github.com/udit-001/pharos/internal/testenv"
 )
 
 // LEARN-235: a stale or reused pidfile must not let `pharos stop` signal an
@@ -17,7 +18,7 @@ import (
 // must verify the pid actually belongs to a pharos process before signaling.
 
 func TestStopForeignPIDNotSignaled(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	testenv.Sandbox(t)
 
 	// A live process that is not pharos: sleep, with a lifetime bound so a
 	// test failure cannot leak a stray process.
@@ -45,7 +46,7 @@ func TestStopForeignPIDNotSignaled(t *testing.T) {
 // TestStopForeignPIDTestBinary: the test binary itself is a live non-pharos
 // process — a pidfile naming it must be refused too.
 func TestStopForeignPIDTestBinary(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	testenv.Sandbox(t)
 	writePidFile(t, 9090, os.Getpid())
 
 	if outcome := stopServerByPidfile(); outcome != stopForeignPID {
@@ -54,7 +55,7 @@ func TestStopForeignPIDTestBinary(t *testing.T) {
 }
 
 func TestStopDeadPIDBecomesStale(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	testenv.Sandbox(t)
 	writePidFile(t, 9090, 999999999)
 	if outcome := stopServerByPidfile(); outcome != stopStalePID {
 		t.Fatalf("outcome = %v, want stopStalePID", outcome)
@@ -66,7 +67,7 @@ func TestStopDeadPIDBecomesStale(t *testing.T) {
 
 // TestStopJSONForeignPID pins the JSON contract of the refusal.
 func TestStopJSONForeignPID(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	testenv.Sandbox(t)
 	writePidFile(t, 9090, os.Getpid())
 
 	out := captureCLI(t, []string{"stop", "--json"})

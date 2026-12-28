@@ -40,3 +40,30 @@ jobs:
 
       - name: Build
         run: go build ./...
+
+  windows:
+    name: test (windows)
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Download dependencies
+        run: go mod download
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test
+        # The user directories resolve from a different environment variable
+        # on Windows; testenv.Sandbox pins them inside a temp dir.
+        run: go test ./...
+
+      - name: Build
+        run: go build ./...

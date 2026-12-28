@@ -3,12 +3,14 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+
+	"github.com/udit-001/pharos/internal/testenv"
 )
 
 func TestSaveLoadRoundtrip(t *testing.T) {
-	dir := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", dir)
+	testenv.Sandbox(t)
 
 	cfg := &Config{DataDir: "/custom/data/path", Port: 8080}
 	if err := Save(cfg); err != nil {
@@ -28,8 +30,7 @@ func TestSaveLoadRoundtrip(t *testing.T) {
 }
 
 func TestLoadMissing(t *testing.T) {
-	dir := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", dir)
+	testenv.Sandbox(t)
 
 	cfg, err := Load()
 	if err != nil {
@@ -41,16 +42,31 @@ func TestLoadMissing(t *testing.T) {
 }
 
 func TestLoadCorrupt(t *testing.T) {
-	dir := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", dir)
+	testenv.Sandbox(t)
 
-	cfgDir := filepath.Join(dir, "pharos")
-	os.MkdirAll(cfgDir, 0755)
-	os.WriteFile(filepath.Join(cfgDir, "pharos.toml"), []byte("not valid toml {{{"), 0644)
+	// Write where Load reads. Rebuilding the path from the sandbox by hand is
+	// what made this test pass on Linux and fail on macOS, where the config dir
+	// is $HOME/Library/Application Support rather than $XDG_CONFIG_HOME.
+	if err := os.MkdirAll(ConfigDir(), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(Path(), []byte("not valid toml {{{"), 0644); err != nil {
+		t.Fatal(err)
+	}
 
 	_, err := Load()
 	if err == nil {
 		t.Fatal("expected error for corrupt config")
+	}
+}
+
+// The regression this guards: `go test` on Windows or macOS rewrote the
+// developer's own pharos.toml, because the tests sandboxed only the Unix config
+// variable and those platforms resolve the config dir elsewhere.
+func TestConfigDirIsInsideTheSandbox(t *testing.T) {
+	sandbox := testenv.Sandbox(t)
+	if got := Path(); !strings.HasPrefix(got, sandbox) {
+		t.Fatalf("Path() = %q, outside the sandbox %q", got, sandbox)
 	}
 }
 
@@ -65,10 +81,8 @@ func TestDefaultDataDir(t *testing.T) {
 }
 
 func TestSaveExpandsTilde(t *testing.T) {
-	dir := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", dir)
+	home := testenv.Sandbox(t)
 
-	home, _ := os.UserHomeDir()
 	cfg := &Config{DataDir: "~/my-pharos"}
 	if err := Save(cfg); err != nil {
 		t.Fatalf("Save: %v", err)
@@ -79,8 +93,7 @@ func TestSaveExpandsTilde(t *testing.T) {
 }
 
 func TestPaths(t *testing.T) {
-	dir := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", dir)
+	testenv.Sandbox(t)
 
 	p := Path()
 	if !filepath.IsAbs(p) {

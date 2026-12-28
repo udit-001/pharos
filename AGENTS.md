@@ -46,6 +46,8 @@ CLI + read-only web dashboard for AI-guided learning workspaces.
 
 ### Code patterns
 
+- **Tests never touch the real user dirs.** `os.UserHomeDir` and `os.UserConfigDir` read a different variable per platform (`%USERPROFILE%` / `%AppData%` on Windows, `$HOME` on macOS, `XDG_CONFIG_HOME` / `$HOME/.config` elsewhere), so a test that sandboxes only the Unix names rewrites the developer's own `pharos.toml` when `go test` runs on Windows or macOS. Call `testenv.Sandbox(t)`; `TestMain` in `internal/{config,cli,server}` isolates those packages even when a test forgets.
+
 - **Database locks (LEARN-235).** Every DB opener holds a shared flock on `pharos.db.lock`; `init --force` takes it exclusive; the daemon holds exclusive `server.lock` (config dir). So `init --force` while the dashboard runs refuses with "another Pharos process has the database open — run 'pharos stop'" — expected behavior, not a bug to work around.
 
 - `goquery` parses HTML and extracts text. When extracting body text from lesson HTML, **strip `<head>`, `<script>`, `<style>`, and `<noscript>` tags first** — otherwise their content contaminates the extracted text.

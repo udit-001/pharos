@@ -9,12 +9,14 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/spf13/cobra"
+	"github.com/udit-001/pharos/internal/testenv"
 	"github.com/udit-001/pharos/internal/vendor"
 )
 
@@ -72,8 +74,10 @@ func TestVendorSyncCommand(t *testing.T) {
 // hermetic port, polls for the cached file, then SIGTERMs (the server's
 // signal handler shuts it down cleanly and Execute returns).
 func TestStartSyncsVendorCache(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	if runtime.GOOS == "windows" {
+		t.Skip("signalSelfTerminate is unavailable on Windows")
+	}
+	testenv.Sandbox(t)
 	port := 19741
 
 	content := []byte("/* mermaid lib */")
@@ -137,8 +141,7 @@ func TestStartSyncsVendorCache(t *testing.T) {
 // TestStartAlreadyRunningSkipsSync: when a server is already up, start
 // returns immediately — no sync pass, no fetches (cheap idempotent path).
 func TestStartAlreadyRunningSkipsSync(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	testenv.Sandbox(t)
 	runningPort, configPort := 19742, 19742
 	writeConfigWithPort(t, configPort)
 	writePidFile(t, runningPort, 424242)

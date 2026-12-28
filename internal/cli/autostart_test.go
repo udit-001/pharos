@@ -7,7 +7,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/udit-001/pharos/internal/autostart"
 	"github.com/udit-001/pharos/internal/config"
+	"github.com/udit-001/pharos/internal/testenv"
 )
 
 // decodeAutostartJSON unmarshals a --json output into a map so tests can
@@ -21,8 +23,8 @@ func decodeAutostartJSON(t *testing.T, out string) map[string]any {
 	return m
 }
 
-// autostart CLI tests drive the real cobra commands against a temp
-// XDG_CONFIG_HOME (the Linux entry lives under $XDG_CONFIG_HOME/autostart),
+// autostart CLI tests drive the real cobra commands against a sandboxed
+// config dir (the Linux entry lives under $XDG_CONFIG_HOME/autostart),
 // so every file the commands touch is real — no mocks, no HOME pollution.
 
 func writeConfigWithPort(t *testing.T, port int) {
@@ -34,15 +36,20 @@ func writeConfigWithPort(t *testing.T, port int) {
 	}
 }
 
-// configDirFor returns the temp XDG_CONFIG_HOME (the Linux autostart entry
-// lives directly under it).
-func configDirFor(t *testing.T) string {
-	return os.Getenv("XDG_CONFIG_HOME")
+// defaultEntryPath returns the platform's per-user autostart entry path inside
+// the sandbox, matching what the CLI commands write.
+func defaultEntryPath(t *testing.T) string {
+	t.Helper()
+	m, err := autostart.New(autostart.Options{Port: 9090})
+	if err != nil {
+		t.Fatalf("autostart.New: %v", err)
+	}
+	return m.EntryPath()
 }
 
 // captureCLI runs real cobra commands against the real (temp-dir) config,
 // capturing stdout. The autostart/setup commands skip the DB via root's
-// PersistentPreRunE, so with XDG_CONFIG_HOME set to a temp dir nothing
+// PersistentPreRunE, so with the user dirs sandboxed nothing
 // touches the developer's HOME.
 func captureCLI(t *testing.T, args []string) string {
 	t.Helper()
@@ -52,12 +59,13 @@ func captureCLI(t *testing.T, args []string) string {
 }
 
 func TestAutostartEnableJSONContract(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	testenv.Sandbox(t)
 	writeConfigWithPort(t, 9090)
+	entry := defaultEntryPath(t)
 
 	out := strings.TrimSpace(captureCLI(t, []string{"autostart", "enable", "--json"}))
 	m := decodeAutostartJSON(t, out)
-	want := map[string]any{"enabled": true, "status": "enabled", "entry_path": filepath.Join(configDirFor(t), "autostart", "pharos.desktop"), "port": float64(9090)}
+	want := map[string]any{"enabled": true, "status": "enabled", "entry_path": entry, "port": float64(9090)}
 	if len(m) != len(want) {
 		t.Fatalf("key set = %d, want %d (%s)", len(m), len(want), out)
 	}
@@ -71,18 +79,18 @@ func TestAutostartEnableJSONContract(t *testing.T) {
 	if len(lines) < 3 || !strings.Contains(lines[1], `"enabled"`) || !strings.Contains(lines[2], `"status"`) {
 		t.Fatalf("unexpected key order: %s", out)
 	}
-	if _, err := os.Stat(filepath.Join(configDirFor(t), "autostart", "pharos.desktop")); err != nil {
+	if _, err := os.Stat(entry); err != nil {
 		t.Fatalf("entry not written: %v", err)
 	}
 }
 
 func TestAutostartStatusJSONContract(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	base := configDirFor(t)
+	testenv.Sandbox(t)
+	entry := defaultEntryPath(t)
 
 	// Disabled: port 0, entry_path is the would-be path.
 	out := decodeAutostartJSON(t, captureCLI(t, []string{"autostart", "status", "--json"}))
-	wantDisabled := map[string]any{"enabled": false, "status": "disabled", "entry_path": filepath.Join(base, "autostart", "pharos.desktop"), "port": float64(0)}
+	wantDisabled := map[string]any{"enabled": false, "status": "disabled", "entry_path": entry, "port": float64(0)}
 	for k, v := range wantDisabled {
 		if out[k] != v {
 			t.Fatalf("status --json (disabled) %s = %v, want %v", k, out[k], v)
@@ -93,7 +101,7 @@ func TestAutostartStatusJSONContract(t *testing.T) {
 	captureCLI(t, []string{"autostart", "enable"})
 	writeConfigWithPort(t, 9090)
 	out = decodeAutostartJSON(t, captureCLI(t, []string{"autostart", "status", "--json"}))
-	wantEnabled := map[string]any{"enabled": true, "status": "enabled", "entry_path": filepath.Join(base, "autostart", "pharos.desktop"), "port": float64(9090)}
+	wantEnabled := map[string]any{"enabled": true, "status": "enabled", "entry_path": entry, "port": float64(9090)}
 	for k, v := range wantEnabled {
 		if out[k] != v {
 			t.Fatalf("status --json (enabled) %s = %v, want %v", k, out[k], v)
@@ -103,7 +111,7 @@ func TestAutostartStatusJSONContract(t *testing.T) {
 	// Stale port: config moved to 9091, entry still pinned 9090.
 	writeConfigWithPort(t, 9091)
 	out = decodeAutostartJSON(t, captureCLI(t, []string{"autostart", "status", "--json"}))
-	wantStale := map[string]any{"enabled": true, "status": "enabled (stale port)", "entry_path": filepath.Join(base, "autostart", "pharos.desktop"), "port": float64(9090)}
+	wantStale := map[string]any{"enabled": true, "status": "enabled (stale port)", "entry_path": entry, "port": float64(9090)}
 	for k, v := range wantStale {
 		if out[k] != v {
 			t.Fatalf("status --json (stale) %s = %v, want %v", k, out[k], v)
@@ -112,7 +120,7 @@ func TestAutostartStatusJSONContract(t *testing.T) {
 }
 
 func TestAutostartEnableRewritesStaleEntry(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	testenv.Sandbox(t)
 	writeConfigWithPort(t, 9090)
 	captureCLI(t, []string{"autostart", "enable"})
 
@@ -129,19 +137,19 @@ func TestAutostartEnableRewritesStaleEntry(t *testing.T) {
 }
 
 func TestAutostartDisable(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	base := configDirFor(t)
+	testenv.Sandbox(t)
+	entry := defaultEntryPath(t)
 	writeConfigWithPort(t, 9090)
 	captureCLI(t, []string{"autostart", "enable"})
 
 	out := decodeAutostartJSON(t, captureCLI(t, []string{"autostart", "disable", "--json"}))
-	want := map[string]any{"enabled": false, "status": "disabled", "entry_path": filepath.Join(base, "autostart", "pharos.desktop"), "port": float64(0)}
+	want := map[string]any{"enabled": false, "status": "disabled", "entry_path": entry, "port": float64(0)}
 	for k, v := range want {
 		if out[k] != v {
 			t.Fatalf("disable --json %s = %v, want %v", k, out[k], v)
 		}
 	}
-	if _, err := os.Stat(filepath.Join(base, "autostart", "pharos.desktop")); !os.IsNotExist(err) {
+	if _, err := os.Stat(entry); !os.IsNotExist(err) {
 		t.Fatal("entry still present after disable")
 	}
 	// Disabling again is a no-op success (script-friendly).
@@ -149,7 +157,7 @@ func TestAutostartDisable(t *testing.T) {
 }
 
 func TestAutostartHumanDisableOutput(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	testenv.Sandbox(t)
 	writeConfigWithPort(t, 9090)
 	captureCLI(t, []string{"autostart", "enable"})
 	out := captureCLI(t, []string{"autostart", "disable"})
@@ -163,9 +171,7 @@ func TestAutostartHumanDisableOutput(t *testing.T) {
 // create the data DB (which lives under HOME/.pharos even when XDG is
 // redirected). A regression here means PersistentPreRunE opened the DB.
 func TestAutostartLeavesSkipDB(t *testing.T) {
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	home := testenv.Sandbox(t)
 	writeConfigWithPort(t, 9091)
 
 	t.Run("enable", func(t *testing.T) { captureCLI(t, []string{"autostart", "enable"}) })
@@ -178,7 +184,7 @@ func TestAutostartLeavesSkipDB(t *testing.T) {
 }
 
 func TestAutostartStatusHumanStaleShowsFix(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	testenv.Sandbox(t)
 	writeConfigWithPort(t, 9090)
 	captureCLI(t, []string{"autostart", "enable"})
 	writeConfigWithPort(t, 9091)

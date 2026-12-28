@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -179,6 +180,12 @@ func TestReadBodyFileMsysCygpathMissing(t *testing.T) {
 // read returned empty bytes. The error must flag it as empty AND mention the
 // path-resolution risk.
 func TestReadBodyFileMsysEmptyNoConversion(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		// The scenario needs a path that looks like MSYS yet reads a real empty
+		// file here. Only the faked goos on another host gives that: on Windows
+		// /c/x resolves to C:\c\x, which is not the file under test.
+		t.Skip("an MSYS-shaped path cannot resolve to a real file on Windows")
+	}
 	withWindows(t)
 	cygpathToWindows = func(string) (string, error) { return "", fmt.Errorf("cygpath: not found") }
 

@@ -15,6 +15,7 @@ import (
 
 	"github.com/udit-001/pharos/internal/autostart"
 	"github.com/udit-001/pharos/internal/config"
+	"github.com/udit-001/pharos/internal/testenv"
 )
 
 // fakeServer listens on a specific 127.0.0.1 port so the real
@@ -62,7 +63,7 @@ func chromiumOpener(port int) browserResult {
 }
 
 func TestSetupFreshMachine(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	testenv.Sandbox(t)
 	port := 19710
 	writeConfigWithPort(t, port)
 
@@ -87,8 +88,8 @@ func TestSetupFreshMachine(t *testing.T) {
 	if rep.Autostart.Status != "enabled" || rep.Autostart.PrevPort != 0 {
 		t.Fatalf("autostart = %+v", rep.Autostart)
 	}
-	if !strings.Contains(rep.Autostart.EntryPath, "autostart") {
-		t.Fatalf("entry path = %s", rep.Autostart.EntryPath)
+	if rep.Autostart.EntryPath != defaultEntryPath(t) {
+		t.Fatalf("entry path = %s, want %s", rep.Autostart.EntryPath, defaultEntryPath(t))
 	}
 	if rep.PWA.Installed || rep.PWA.Origin != fmt.Sprintf("http://127.0.0.1:%d", port) {
 		t.Fatalf("pwa = %+v", rep.PWA)
@@ -107,7 +108,7 @@ func TestSetupFreshMachine(t *testing.T) {
 }
 
 func TestSetupAlreadySet(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	testenv.Sandbox(t)
 	port := 19711
 	writeConfigWithPort(t, port)
 	writePidFile(t, port, os.Getpid())
@@ -143,7 +144,7 @@ func TestSetupAlreadySet(t *testing.T) {
 }
 
 func TestSetupPortChange(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	testenv.Sandbox(t)
 	oldPort, newPort := 19712, 19713
 	writeConfigWithPort(t, newPort)
 	writePidFile(t, oldPort, os.Getpid())
@@ -194,7 +195,7 @@ func TestSetupPortChange(t *testing.T) {
 }
 
 func TestSetupGateDaemonNeverCameUp(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	testenv.Sandbox(t)
 	port := 19714
 	writeConfigWithPort(t, port)
 
@@ -234,7 +235,7 @@ func TestSetupGateDaemonNeverCameUp(t *testing.T) {
 }
 
 func TestSetupGateBusyPort(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	testenv.Sandbox(t)
 	port := 19715
 	writeConfigWithPort(t, port)
 	defer fakeServer(t, port)()
@@ -259,7 +260,7 @@ func TestSetupGateDeadPidfilePid(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("windows processAlive is a no-op this cycle")
 	}
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	testenv.Sandbox(t)
 	port := 19720
 	writeConfigWithPort(t, port)
 	defer fakeServer(t, port)()
@@ -280,7 +281,7 @@ func TestSetupGateDeadPidfilePid(t *testing.T) {
 }
 
 func TestSetupRestartFailureGates(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	testenv.Sandbox(t)
 	oldPort, newPort := 19716, 19717
 	writeConfigWithPort(t, newPort)
 	writePidFile(t, oldPort, os.Getpid())
@@ -301,14 +302,14 @@ func TestSetupRestartFailureGates(t *testing.T) {
 }
 
 func TestSetupAutostartFailureIsSoft(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	testenv.Sandbox(t)
 	port := 19718
 	writeConfigWithPort(t, port)
 
 	// Park a directory at the entry path: the autostart writer hits EISDIR
 	// and the step fails — but the server step already succeeded, so runSetup
 	// must report the failure as a soft warning, not a gate.
-	if err := os.MkdirAll(filepath.Join(configDirFor(t), "autostart", "pharos.desktop"), 0o755); err != nil {
+	if err := os.MkdirAll(defaultEntryPath(t), 0o755); err != nil {
 		t.Fatal(err)
 	}
 
@@ -329,7 +330,7 @@ func TestSetupAutostartFailureIsSoft(t *testing.T) {
 }
 
 func TestSetupJSONKeyOrderAndShape(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	testenv.Sandbox(t)
 	port := 19719
 	writeConfigWithPort(t, port)
 

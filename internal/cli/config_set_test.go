@@ -1,17 +1,16 @@
 package cli
 
 import (
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/udit-001/pharos/internal/autostart"
 	"github.com/udit-001/pharos/internal/config"
+	"github.com/udit-001/pharos/internal/testenv"
 )
 
 func TestConfigSetPortNewValue(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	testenv.Sandbox(t)
 	writeConfigWithPort(t, 9090)
 
 	out := captureCLI(t, []string{"config", "set", "port", "9091"})
@@ -27,7 +26,7 @@ func TestConfigSetPortNewValue(t *testing.T) {
 }
 
 func TestConfigSetPortSameValueNoStaleWarning(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	testenv.Sandbox(t)
 	writeConfigWithPort(t, 9090)
 
 	out := captureCLI(t, []string{"config", "set", "port", "9090"})
@@ -38,7 +37,7 @@ func TestConfigSetPortSameValueNoStaleWarning(t *testing.T) {
 }
 
 func TestConfigSetPortHealsAutostartEntry(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	testenv.Sandbox(t)
 	writeConfigWithPort(t, 9090)
 
 	// Real entry pinned at the old port.
@@ -55,21 +54,17 @@ func TestConfigSetPortHealsAutostartEntry(t *testing.T) {
 	if strings.Contains(out, "autostart") {
 		t.Fatalf("heal must be silent, output = %q", out)
 	}
-	entry := filepath.Join(configDirFor(t), "autostart", "pharos.desktop")
-	data, err := os.ReadFile(entry)
+	healed, err := autostart.New(autostart.Options{Port: 9091})
 	if err != nil {
-		t.Fatalf("read entry: %v", err)
+		t.Fatal(err)
 	}
-	if !strings.Contains(string(data), "--port 9091") {
-		t.Fatalf("entry not rewritten to 9091:\n%s", data)
-	}
-	if strings.Contains(string(data), "--port 9090") {
-		t.Fatalf("entry still pind the old port:\n%s", data)
+	if r := healed.Status(); !r.Enabled || r.Status != autostart.StatusEnabled || r.Port != 9091 {
+		t.Fatalf("entry not rewritten to 9091: %+v", r)
 	}
 }
 
 func TestConfigSetPortDoesNotResurrectDisabled(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	testenv.Sandbox(t)
 	writeConfigWithPort(t, 9090)
 
 	// Enable then disable — the entry file should be removed.
@@ -85,14 +80,17 @@ func TestConfigSetPortDoesNotResurrectDisabled(t *testing.T) {
 		t.Fatalf("output = %q", out)
 	}
 	// Entry was deleted by disable; heal must not recreate it.
-	entry := filepath.Join(configDirFor(t), "autostart", "pharos.desktop")
-	if _, err := os.Stat(entry); !os.IsNotExist(err) {
-		t.Fatal("port change must not resurrect a disabled autostart entry")
+	m, err := autostart.New(autostart.Options{Port: 9091})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := m.Status(); r.Enabled {
+		t.Fatalf("port change must not resurrect a disabled autostart entry: %+v", r)
 	}
 }
 
 func TestConfigSetDataDirUntouched(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	testenv.Sandbox(t)
 	writeConfigWithPort(t, 9090)
 
 	out := captureCLI(t, []string{"config", "set", "data_dir", "/tmp/nonexistent-test-dir"})

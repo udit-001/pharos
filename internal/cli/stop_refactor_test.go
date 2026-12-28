@@ -7,10 +7,11 @@ import (
 	"testing"
 
 	"github.com/udit-001/pharos/internal/config"
+	"github.com/udit-001/pharos/internal/testenv"
 )
 
 func TestStopNoServerJSON(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	testenv.Sandbox(t)
 	out := captureCLI(t, []string{"stop", "--json"})
 	var m map[string]any
 	if err := json.Unmarshal([]byte(out), &m); err != nil {
@@ -25,7 +26,7 @@ func TestStopNoServerJSON(t *testing.T) {
 // `pharos stop` command and `pharos setup`'s port-change path share the
 // same verdicts (LEARN-221 extraction).
 func TestStopServerByPidfileOutcomes(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	testenv.Sandbox(t)
 
 	// No pid file → no server.
 	if outcome := stopServerByPidfile(); outcome != stopNoServer {
@@ -33,10 +34,15 @@ func TestStopServerByPidfileOutcomes(t *testing.T) {
 	}
 
 	// A pidfile naming a dead process → stopStalePID (liveness probe first,
-	// LEARN-235) + cleaned up.
+	// LEARN-235) + cleaned up. Windows gates on port health instead of pid
+	// liveness, so with no listener it reports stopAlreadyStopped.
 	writePidFile(t, 9090, 999999999)
-	if outcome := stopServerByPidfile(); outcome != stopStalePID {
-		t.Fatalf("dead-pid pidfile: outcome = %v, want stopStalePID", outcome)
+	want := stopStalePID
+	if runtime.GOOS == "windows" {
+		want = stopAlreadyStopped
+	}
+	if outcome := stopServerByPidfile(); outcome != want {
+		t.Fatalf("dead-pid pidfile: outcome = %v, want %v", outcome, want)
 	}
 	if _, err := os.Stat(config.PidPath()); !os.IsNotExist(err) {
 		t.Fatal("pidfile must have been cleaned up")

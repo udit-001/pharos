@@ -16,6 +16,7 @@ import (
 
 	"github.com/udit-001/pharos/internal/config"
 	"github.com/udit-001/pharos/internal/db"
+	"github.com/udit-001/pharos/internal/testenv"
 )
 
 // writePidFile mirrors the daemon's server.pid shape (JSON {port, pid}).
@@ -49,7 +50,7 @@ func holdServerLock(t *testing.T) *flock.Flock {
 // TestAcquireServerLockRefusedWhileHeld: the second server must fail loudly
 // naming the running instance instead of racing it (LEARN-235).
 func TestAcquireServerLockRefusedWhileHeld(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	testenv.Sandbox(t)
 	writePidFile(t, 9090, 424242)
 	held := holdServerLock(t)
 	defer held.Unlock()
@@ -69,7 +70,7 @@ func TestAcquireServerLockRefusedWhileHeld(t *testing.T) {
 // TestAcquireServerLockSucceedsWhenFree: the happy path — a fresh boot takes
 // the lock; releasing it makes it available again.
 func TestAcquireServerLockSucceedsWhenHeld(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	testenv.Sandbox(t)
 
 	release, err := acquireServerLock()
 	if err != nil {
@@ -90,7 +91,7 @@ func TestStartServerLockLifetime(t *testing.T) {
 	if os.Getenv("PHAROS_TEST_SIGSELF") == "" {
 		t.Skip("sends SIGINT to the test process; opt-in so `-run` scoping stays safe")
 	}
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	testenv.Sandbox(t)
 	dir := t.TempDir()
 	store, err := db.Open(filepath.Join(dir, "test.db"))
 	if err != nil {
@@ -159,7 +160,7 @@ func TestStartServerLockLifetime(t *testing.T) {
 // gracefully when the pidfile is unreadable — still a loud already-running
 // failure, just without a PID to name.
 func TestStartNamesRunningInstanceWithoutPidFile(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	testenv.Sandbox(t)
 	held := holdServerLock(t)
 	defer held.Unlock()
 

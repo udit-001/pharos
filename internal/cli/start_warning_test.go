@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/udit-001/pharos/internal/testenv"
 )
 
 // Start-warning tests use non-default ports (never 9090) so they stay
@@ -13,7 +15,7 @@ import (
 // TestStartPortMismatchWarning covers LEARN-219 D3: `pharos start` warns when
 // the running server's port differs from the configured port.
 func TestStartPortMismatchWarning(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	testenv.Sandbox(t)
 	runningPort, configPort := 19730, 19731
 	writeConfigWithPort(t, configPort)
 	writePidFile(t, runningPort, 424242)
@@ -32,7 +34,7 @@ func TestStartPortMismatchWarning(t *testing.T) {
 // TestStartSamePortKeepsExistingMessage: the mismatch warning must not
 // replace the normal already-running output when ports match.
 func TestStartSamePortKeepsExistingMessage(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	testenv.Sandbox(t)
 	port := 19732
 	writeConfigWithPort(t, port)
 	writePidFile(t, port, 424242)
@@ -53,7 +55,7 @@ func TestStartSamePortKeepsExistingMessage(t *testing.T) {
 // TestStartMismatchJSONUnchanged: --json output shape is untouched by the
 // console-only warning (no new keys → no consumer breakage).
 func TestStartMismatchJSONUnchanged(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	testenv.Sandbox(t)
 	runningPort, configPort := 19733, 19734
 	writeConfigWithPort(t, configPort)
 	writePidFile(t, runningPort, 424242)
@@ -74,7 +76,7 @@ func TestStartMismatchJSONUnchanged(t *testing.T) {
 // non-zero with a plain-language message naming the running instance —
 // a loud refusal, not a silent no-op.
 func TestStartAlreadyRunningExitsNonZero(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	testenv.Sandbox(t)
 	port := 19735
 	writeConfigWithPort(t, port)
 	writePidFile(t, port, 424242)
@@ -94,7 +96,7 @@ func TestStartAlreadyRunningExitsNonZero(t *testing.T) {
 }
 
 func TestStartAlreadyRunningJSONExitsNonZero(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	testenv.Sandbox(t)
 	port := 19736
 	writeConfigWithPort(t, port)
 	writePidFile(t, port, 424242)

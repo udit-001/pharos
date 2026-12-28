@@ -49,7 +49,11 @@ func TestWriteAsset_RoundtripAndSubdir(t *testing.T) {
 
 func TestWriteAsset_TraversalRejected(t *testing.T) {
 	ws := newAssetWorkspace(t)
-	for _, bad := range []string{"../../etc/passwd", "/etc/passwd", "", ".", "fonts/../.."} {
+	// An absolute path outside the root, spelled the way this platform does:
+	// /etc/passwd is not absolute on Windows, where it joins harmlessly inside
+	// the assets dir, so the threat has to be built with filepath.
+	outside := filepath.Join(t.TempDir(), "passwd")
+	for _, bad := range []string{"../../etc/passwd", outside, "", ".", "fonts/../.."} {
 		if err := ws.WriteAsset(bad, []byte("x")); err == nil {
 			t.Errorf("WriteAsset(%q) expected error, got nil", bad)
 		}
