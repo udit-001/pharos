@@ -1490,7 +1490,6 @@ func handleLessonHTML(store *db.Store) http.HandlerFunc {
 			iframeNotFound(w, "workspace", name)
 			return
 		}
-		ws := wsStore.Workspace()
 		cfg := iframeConfig{}
 
 		// Resolve: try slug first, then filename.
@@ -1500,13 +1499,24 @@ func handleLessonHTML(store *db.Store) http.HandlerFunc {
 		} else if l, err := wsStore.GetLessonByFilename(id); err == nil {
 			lesson = l
 		}
+		layout := wsStore.Layout()
 		if lesson != nil {
 			cfg = iframeConfig{workspace: name, docType: "lesson", docID: lesson.ID}
-			serveIframeHTML(w, wsStore, filepath.Join(ws.Path, "lessons", lesson.Filename), "lesson", lesson.Filename, cfg, "pharos-theme.js", "pharos-toc.js", "pharos-iframe-bridge.js", "pharos-highlights.js", "pharos-scroll.js")
+			path, err := layout.SafeJoin("lessons", lesson.Filename)
+			if err != nil {
+				iframeNotFound(w, "lesson", lesson.Filename)
+				return
+			}
+			serveIframeHTML(w, wsStore, path, "lesson", lesson.Filename, cfg, "pharos-theme.js", "pharos-toc.js", "pharos-iframe-bridge.js", "pharos-highlights.js", "pharos-scroll.js")
 			return
 		}
 		// Fallback: try as raw filename.
-		serveIframeHTML(w, wsStore, filepath.Join(ws.Path, "lessons", id), "lesson", id, cfg, "pharos-theme.js", "pharos-toc.js", "pharos-iframe-bridge.js", "pharos-highlights.js", "pharos-scroll.js")
+		path, err := layout.SafeJoin("lessons", id)
+		if err != nil {
+			iframeNotFound(w, "lesson", id)
+			return
+		}
+		serveIframeHTML(w, wsStore, path, "lesson", id, cfg, "pharos-theme.js", "pharos-toc.js", "pharos-iframe-bridge.js", "pharos-highlights.js", "pharos-scroll.js")
 	}
 }
 
@@ -1519,12 +1529,16 @@ func handleRefHTML(store *db.Store) http.HandlerFunc {
 			iframeNotFound(w, "workspace", name)
 			return
 		}
-		ws := wsStore.Workspace()
 		cfg := iframeConfig{}
 		if ref, err := wsStore.GetRefByFilename(file); err == nil {
 			cfg = iframeConfig{workspace: name, docType: "ref", docID: ref.ID}
 		}
-		serveIframeHTML(w, wsStore, filepath.Join(ws.Path, "reference", file), "reference", file, cfg, "pharos-theme.js", "pharos-toc.js", "pharos-iframe-bridge.js", "pharos-highlights.js")
+		path, err := wsStore.Layout().SafeJoin("reference", file)
+		if err != nil {
+			iframeNotFound(w, "reference", file)
+			return
+		}
+		serveIframeHTML(w, wsStore, path, "reference", file, cfg, "pharos-theme.js", "pharos-toc.js", "pharos-iframe-bridge.js", "pharos-highlights.js")
 	}
 }
 
@@ -1537,8 +1551,12 @@ func handleQuestionHTML(store *db.Store) http.HandlerFunc {
 			iframeNotFound(w, "workspace", name)
 			return
 		}
-		ws := wsStore.Workspace()
-		serveIframeHTML(w, wsStore, filepath.Join(ws.Path, "questions", file), "question", file, iframeConfig{}, "pharos-theme.js", "pharos-iframe-bridge.js")
+		path, err := wsStore.Layout().SafeJoin("questions", file)
+		if err != nil {
+			iframeNotFound(w, "question", file)
+			return
+		}
+		serveIframeHTML(w, wsStore, path, "question", file, iframeConfig{}, "pharos-theme.js", "pharos-iframe-bridge.js")
 	}
 }
 

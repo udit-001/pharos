@@ -439,6 +439,28 @@ func TestLessonHTMLNotFound(t *testing.T) {
 	}
 }
 
+func TestIframeHTMLRejectsPathTraversal(t *testing.T) {
+	env := newTestEnv(t)
+	secret := filepath.Join(filepath.Dir(env.wsDir), "secret.txt")
+	if err := os.WriteFile(secret, []byte("TOP_SECRET"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, route := range []string{
+		"/api/lesson-html/alpha/..%2F..%2Fsecret.txt",
+		"/api/ref-html/alpha/..%2F..%2Fsecret.txt",
+		"/api/question-html/alpha/..%2F..%2Fsecret.txt",
+	} {
+		rec := env.get(t, route)
+		if rec.Code != http.StatusNotFound {
+			t.Errorf("%s: status = %d, want 404", route, rec.Code)
+		}
+		if strings.Contains(rec.Body.String(), "TOP_SECRET") {
+			t.Errorf("%s: response leaked file outside workspace", route)
+		}
+	}
+}
+
 func TestGlossaryTooltipAutoInjection(t *testing.T) {
 	env := newTestEnv(t)
 	wsStore, _ := env.store.Workspace("alpha")
