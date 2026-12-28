@@ -205,14 +205,15 @@ func readPidFile() (*pidInfo, error) {
 	return &info, nil
 }
 
-// isServerRunning checks if a server is actually listening on the given port.
+// isServerRunning checks if a Pharos server is listening on the given port.
 func isServerRunning(port int) bool {
-	resp, err := http.Get(fmt.Sprintf("http://127.0.0.1:%d/", port))
+	client := &http.Client{Timeout: 2 * time.Second}
+	resp, err := client.Get(urls.Origin(port) + server.HealthzPath)
 	if err != nil {
 		return false
 	}
 	resp.Body.Close()
-	return true
+	return resp.StatusCode == http.StatusOK
 }
 
 // dashboardURL returns the URL for the dashboard, preferring the current workspace.

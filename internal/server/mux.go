@@ -24,6 +24,9 @@ import (
 	"github.com/udit-001/pharos/internal/web"
 )
 
+// HealthzPath is the liveness probe endpoint.
+const HealthzPath = "/healthz"
+
 // NewMux builds the HTTP mux for the Pharos dashboard: CSS serving, JSON API,
 // page handlers, and raw file serving. This is the testable internal seam —
 // tests construct the mux and drive routes through httptest.NewRecorder
@@ -139,7 +142,7 @@ func newBrokeredMux(store *db.Store, devCSS bool) (http.Handler, *Broker) {
 	// being down — the only recovery signal that works while the server is
 	// off (the SSE broker at /api/events dies with the server, so it can't
 	// push a "back" event).
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET "+HealthzPath, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")
 		w.Write([]byte(`{"ok":true}`))
