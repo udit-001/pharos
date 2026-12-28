@@ -3,6 +3,7 @@ package db
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestScrapCreateAndGet(t *testing.T) {
@@ -21,6 +22,12 @@ func TestScrapCreateAndGet(t *testing.T) {
 	}
 	if sc.ID == 0 {
 		t.Errorf("id = 0, want non-zero")
+	}
+	if _, err := time.Parse(time.RFC3339Nano, sc.CreatedAt); err != nil {
+		t.Errorf("created_at %q: %v", sc.CreatedAt, err)
+	}
+	if sc.CreatedAt != sc.UpdatedAt {
+		t.Errorf("updated_at = %q, want created_at %q", sc.UpdatedAt, sc.CreatedAt)
 	}
 
 	got, err := store.ScrapBySlug("want-to-be-an-ml-engineer")
@@ -42,8 +49,12 @@ func TestScrapTagsQueryableAndDescriptions(t *testing.T) {
 
 	// Attaching a tag REQUIRES it to already exist (strict — no auto-create),
 	// so create the tag first, then give it its semantic description.
-	if _, err := store.CreateTag("ml", ""); err != nil {
+	tag, err := store.CreateTag("ml", "")
+	if err != nil {
 		t.Fatalf("create tag: %v", err)
+	}
+	if _, err := time.Parse(time.RFC3339Nano, tag.CreatedAt); err != nil {
+		t.Errorf("tag created_at %q: %v", tag.CreatedAt, err)
 	}
 	if _, err := store.CreateScrap("scrap one", "some body", []string{"ml"}); err != nil {
 		t.Fatalf("create scrap one: %v", err)
@@ -56,7 +67,7 @@ func TestScrapTagsQueryableAndDescriptions(t *testing.T) {
 	if err := store.UpdateTagDescription("ml", "machine learning career goal"); err != nil {
 		t.Fatalf("update tag description: %v", err)
 	}
-	tag, err := store.TagByName("ml")
+	tag, err = store.TagByName("ml")
 	if err != nil {
 		t.Fatalf("tag missing: %v", err)
 	}

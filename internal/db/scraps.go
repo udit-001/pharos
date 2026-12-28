@@ -63,9 +63,10 @@ func (s *Store) CreateScrap(title, body string, tagNames []string) (Scrap, error
 		return Scrap{}, err
 	}
 
+	now := nowTimestamp()
 	res, err := tx.Exec(
-		"INSERT INTO scraps (slug, title, body, status) VALUES (?, ?, ?, 'active')",
-		slug, title, body,
+		"INSERT INTO scraps (slug, title, body, status, created_at, updated_at) VALUES (?, ?, ?, 'active', ?, ?)",
+		slug, title, body, now, now,
 	)
 	if err != nil {
 		return Scrap{}, fmt.Errorf("insert scrap: %w", err)
@@ -275,9 +276,10 @@ func (s *Store) CreateTag(name, description string) (Tag, error) {
 	if _, err := s.TagByName(name); err == nil {
 		return Tag{}, fmt.Errorf("tag %q already exists — use 'tag update' to change its description", name)
 	}
+	now := nowTimestamp()
 	if _, err := s.db.Exec(
-		"INSERT INTO tags (name, description) VALUES (?, ?)",
-		name, description,
+		"INSERT INTO tags (name, description, created_at, updated_at) VALUES (?, ?, ?, ?)",
+		name, description, now, now,
 	); err != nil {
 		return Tag{}, fmt.Errorf("create tag %q: %w", name, err)
 	}
