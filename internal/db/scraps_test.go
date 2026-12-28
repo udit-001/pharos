@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/udit-001/pharos/internal/migrate"
 )
 
 func TestScrapCreateAndGet(t *testing.T) {
@@ -41,6 +43,41 @@ func TestScrapCreateAndGet(t *testing.T) {
 	// Non-existent slug returns an error.
 	if _, err := store.ScrapBySlug("nope"); err == nil {
 		t.Errorf("ScrapBySlug(nope) expected error, got nil")
+	}
+}
+
+func TestScrapTimestampMigration(t *testing.T) {
+	store := newTestStore(t)
+	if err := migrate.Down(store.SQL()); err != nil {
+		t.Fatalf("roll back migration: %v", err)
+	}
+	if _, err := store.SQL().Exec(
+		"INSERT INTO scraps (slug, title, created_at, updated_at) VALUES ('legacy', 'legacy', '2025-01-02 03:04:05', '2025-01-02 03:04:06')",
+	); err != nil {
+		t.Fatalf("insert scrap: %v", err)
+	}
+	if _, err := store.SQL().Exec(
+		"INSERT INTO tags (name, created_at, updated_at) VALUES ('legacy', '2025-01-02 03:04:05', '2025-01-02 03:04:06')",
+	); err != nil {
+		t.Fatalf("insert tag: %v", err)
+	}
+	if err := migrate.Up(store.SQL()); err != nil {
+		t.Fatalf("run migration: %v", err)
+	}
+
+	sc, err := store.ScrapBySlug("legacy")
+	if err != nil {
+		t.Fatalf("get scrap: %v", err)
+	}
+	if sc.CreatedAt != "2025-01-02T03:04:05.000000000Z" || sc.UpdatedAt != "2025-01-02T03:04:06.000000000Z" {
+		t.Errorf("scrap timestamps = %q, %q", sc.CreatedAt, sc.UpdatedAt)
+	}
+	tag, err := store.TagByName("legacy")
+	if err != nil {
+		t.Fatalf("get tag: %v", err)
+	}
+	if tag.CreatedAt != "2025-01-02T03:04:05.000000000Z" || tag.UpdatedAt != "2025-01-02T03:04:06.000000000Z" {
+		t.Errorf("tag timestamps = %q, %q", tag.CreatedAt, tag.UpdatedAt)
 	}
 }
 
