@@ -89,7 +89,7 @@ func Start(cfg Config) error {
 // tracked in LEARN-101 (LEARN-104). Values suit a localhost dashboard; the
 // slowest legitimate response is a full-workspace Search, which stays well
 // under WriteTimeout on personal-sized DBs.
-func newServer(mux *http.ServeMux) *http.Server {
+func newServer(mux http.Handler) *http.Server {
 	return &http.Server{
 		Handler:           mux,
 		ReadHeaderTimeout: 10 * time.Second,

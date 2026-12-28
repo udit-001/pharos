@@ -30,14 +30,14 @@ import (
 // without booting a real server.
 //
 // devCSS serves CSS from disk (no embed, no-cache) for `pharos dev`.
-func NewMux(store *db.Store, devCSS bool) *http.ServeMux {
+func NewMux(store *db.Store, devCSS bool) http.Handler {
 	mux, _ := newBrokeredMux(store, devCSS)
 	return mux
 }
 
 // newBrokeredMux is NewMux with the broker exposed — tests that drive the
 // exec channel (LEARN-237) subscribe to the same broker the routes use.
-func newBrokeredMux(store *db.Store, devCSS bool) (*http.ServeMux, *Broker) {
+func newBrokeredMux(store *db.Store, devCSS bool) (http.Handler, *Broker) {
 	mux := http.NewServeMux()
 	broker := NewBroker()
 	wbExec := newExecHub()
@@ -203,7 +203,7 @@ func newBrokeredMux(store *db.Store, devCSS bool) (*http.ServeMux, *Broker) {
 	mux.HandleFunc("GET /api/events", handleSSE(broker))
 	mux.HandleFunc("POST /api/notify", handleNotify(broker))
 
-	return mux, broker
+	return guardLocal(mux), broker
 }
 
 // dateShort returns the YYYY-MM-DD prefix of a timestamp.
@@ -1460,6 +1460,10 @@ func handleNotify(b *Broker) http.HandlerFunc {
 		}
 		var delivered int
 		if body.Type == "navigate" {
+			if !isLocalPath(body.URL) {
+				jsonError(w, "navigate url must be a local path starting with /", http.StatusBadRequest)
+				return
+			}
 			delivered = b.BroadcastAll(ev)
 		} else {
 			if body.Topic == "" {

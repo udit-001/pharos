@@ -176,10 +176,10 @@ func TestPWAInstalledGetReturnsRecord(t *testing.T) {
 }
 
 // httptestRec creates an httptest request with a User-Agent header.
-func httptestRec(t *testing.T, mux *http.ServeMux, method, target, body, ua string) *httptest.ResponseRecorder {
+func httptestRec(t *testing.T, mux http.Handler, method, target, body, ua string) *httptest.ResponseRecorder {
 	t.Helper()
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest(method, target, strings.NewReader(body))
+	req := loopbackReq(method, target, strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	if ua != "" {
 		req.Header.Set("User-Agent", ua)

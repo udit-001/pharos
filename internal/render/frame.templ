@@ -513,8 +513,14 @@ templ document(f Frame, content string) {
 					}
 
 					// "navigate" → agent-driven URL navigation (pharos nav).
-					if (ev.type === 'navigate' && ev.url) {
-						location.href = ev.url;
+					// Only same-origin paths: reject //host, /\host and control chars.
+					if (ev.type === 'navigate' && typeof ev.url === 'string' && ev.url.charAt(0) === '/' && ev.url.charAt(1) !== '/') {
+						var bad = false;
+						for (var i = 0; i < ev.url.length; i++) {
+							var c = ev.url.charCodeAt(i);
+							if (c < 0x20 || c === 0x5c) { bad = true; break; }
+						}
+						if (!bad) location.href = ev.url;
 						return;
 					}
 				});

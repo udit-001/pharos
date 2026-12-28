@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -20,7 +21,7 @@ import (
 // to a real temp dir so handlers that read from disk work correctly.
 type testEnv struct {
 	store  *db.Store
-	mux    *http.ServeMux
+	mux    http.Handler
 	broker *Broker
 	wsDir  string
 }
@@ -101,18 +102,23 @@ func (e *testEnv) emptyVendor(t *testing.T) {
 	t.Cleanup(func() { vendor.SetDir("") })
 }
 
+func loopbackReq(method, target string, body io.Reader) *http.Request {
+	req := httptest.NewRequest(method, target, body)
+	req.Host = "127.0.0.1:9090"
+	return req
+}
+
 func (e *testEnv) get(t *testing.T, target string) *httptest.ResponseRecorder {
 	t.Helper()
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest("GET", target, nil)
-	e.mux.ServeHTTP(rec, req)
+	e.mux.ServeHTTP(rec, loopbackReq("GET", target, nil))
 	return rec
 }
 
 func (e *testEnv) post(t *testing.T, target, body string) *httptest.ResponseRecorder {
 	t.Helper()
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest("POST", target, strings.NewReader(body))
+	req := loopbackReq("POST", target, strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	e.mux.ServeHTTP(rec, req)
 	return rec
@@ -121,7 +127,7 @@ func (e *testEnv) post(t *testing.T, target, body string) *httptest.ResponseReco
 func (e *testEnv) patch(t *testing.T, target, body string) *httptest.ResponseRecorder {
 	t.Helper()
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest("PATCH", target, strings.NewReader(body))
+	req := loopbackReq("PATCH", target, strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	e.mux.ServeHTTP(rec, req)
 	return rec
@@ -130,8 +136,7 @@ func (e *testEnv) patch(t *testing.T, target, body string) *httptest.ResponseRec
 func (e *testEnv) delete(t *testing.T, target string) *httptest.ResponseRecorder {
 	t.Helper()
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest("DELETE", target, nil)
-	e.mux.ServeHTTP(rec, req)
+	e.mux.ServeHTTP(rec, loopbackReq("DELETE", target, nil))
 	return rec
 }
 

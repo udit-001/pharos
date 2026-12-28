@@ -37,7 +37,7 @@ func TestWorkspaceNamePathUnsafe(t *testing.T) {
 			urlStr := urls.Workspace(name)
 			t.Logf("name=%q  url=%q", name, urlStr)
 
-			req := httptest.NewRequest("GET", urlStr, nil)
+			req := loopbackReq("GET", urlStr, nil)
 			rec := httptest.NewRecorder()
 			mux.ServeHTTP(rec, req)
 

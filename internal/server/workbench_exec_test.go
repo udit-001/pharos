@@ -12,7 +12,7 @@ import (
 func httptestExec(env *testEnv, t *testing.T, target, body, token string) *httptest.ResponseRecorder {
 	t.Helper()
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest("POST", target, strings.NewReader(body))
+	req := loopbackReq("POST", target, strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-Pharos-Workbench-Token", token)
 	env.mux.ServeHTTP(rec, req)

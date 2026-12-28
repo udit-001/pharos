@@ -48,6 +48,10 @@ delivered to zero subscribers and the command exits with code 2.`,
 		defer resp.Body.Close()
 
 		respBody, _ := io.ReadAll(resp.Body)
+		if resp.StatusCode != http.StatusOK {
+			fmt.Fprintf(os.Stderr, "Navigate rejected: %s\n", bytes.TrimSpace(respBody))
+			os.Exit(1)
+		}
 		var result struct {
 			Delivered int `json:"delivered"`
 		}
