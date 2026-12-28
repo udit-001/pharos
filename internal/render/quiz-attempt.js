@@ -394,7 +394,10 @@
   window.abandonQuiz = function() {
     if (!confirm('Quit this quiz? Your progress on unanswered questions will be lost.')) return;
     fetch(attemptBase + '/abandon', {method: 'POST'})
-      .then(function() { window.location.href = '/workspace/' + data.workspace + '/quizzes'; })
+      .then(function(r) {
+        if (!r.ok) throw new Error('Server error');
+        window.location.href = '/workspace/' + encodeURIComponent(data.workspace) + '/quizzes';
+      })
       .catch(function() { showError('Failed to quit. Please try again.'); });
   };
 
