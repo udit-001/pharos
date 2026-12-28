@@ -203,6 +203,15 @@ type AttemptQuestion struct {
 	RawURL  string   `json:"rawUrl,omitempty"`
 }
 
+// AttemptAnswer is the resume state of one answered question, in the shape
+// the client renders after feedback: choice carries selected and correct
+// option indexes; recall carries the self-grade.
+type AttemptAnswer struct {
+	Selected     int  `json:"selected"`
+	CorrectIndex int  `json:"correctIndex"`
+	IsCorrect    bool `json:"isCorrect"`
+}
+
 // AttemptData drives the quiz attempt page.
 type AttemptData struct {
 	Workspace Workspace
@@ -210,10 +219,7 @@ type AttemptData struct {
 	QuizTitle string
 	AttemptID int64
 	Questions []AttemptQuestion
-	// AnsweredIDs is the set of question IDs already answered (for resume).
-	AnsweredIDs map[int64]bool
-	// AnsweredResults maps answered question ID → correct/incorrect.
-	AnsweredResults map[int64]bool
+	Answered  map[int64]AttemptAnswer
 	// AutoSubmitChoice controls whether choice questions submit on option
 	// selection instead of requiring a "Check" button click.
 	AutoSubmitChoice bool

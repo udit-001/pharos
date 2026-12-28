@@ -37,22 +37,13 @@ func QuizAttempt(d AttemptData) string {
 	// Inject JSON data + JS as raw script tags (templ treats <script>
 	// content as raw text, so we append after the templ component).
 	questionsJSON, _ := json.Marshal(d.Questions)
-	answeredIDs := make([]int64, 0, len(d.AnsweredIDs))
-	for id := range d.AnsweredIDs {
-		answeredIDs = append(answeredIDs, id)
-	}
-	answeredResults := map[string]bool{}
-	for id, correct := range d.AnsweredResults {
-		answeredResults[strconv.FormatInt(id, 10)] = correct
-	}
 	dataJSON, _ := json.Marshal(map[string]any{
 		"attemptId":        d.AttemptID,
 		"quizSlug":         d.QuizSlug,
 		"quizTitle":        d.QuizTitle,
 		"workspace":        d.Workspace.Name,
 		"questions":        json.RawMessage(questionsJSON),
-		"answeredIds":      answeredIDs,
-		"answeredResults":  answeredResults,
+		"answered":         d.Answered,
 		"autoSubmitChoice": d.AutoSubmitChoice,
 	})
 	out += `<script type="application/json" id="attempt-data">` + string(dataJSON) + `</script>`

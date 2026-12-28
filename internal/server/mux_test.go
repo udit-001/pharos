@@ -1170,6 +1170,91 @@ func TestQuizAttemptAPIFlow(t *testing.T) {
 	}
 }
 
+func TestQuizAttemptResumeSendsAnswerAndCorrectIndex(t *testing.T) {
+	env := newTestEnv(t)
+	wsStore, _ := env.store.Workspace("alpha")
+
+	choiceQ, err := wsStore.AddQuestion(db.Question{
+		Title:  "Capital of France",
+		Mode:   "choice",
+		Config: `{"options":["London","Paris","Berlin"],"key":1}`,
+	}, "")
+	if err != nil {
+		t.Fatalf("seed choice question: %v", err)
+	}
+	recallQ, err := wsStore.AddQuestion(db.Question{
+		Title:  "Explain the cell cycle",
+		Mode:   "recall",
+		Config: `{"reveal_text":"Interphase, mitosis, cytokinesis"}`,
+	}, "")
+	if err != nil {
+		t.Fatalf("seed recall question: %v", err)
+	}
+	if _, err := wsStore.AddQuiz(db.Quiz{
+		Title: "Resume check",
+		Items: `["` + choiceQ.Slug + `","` + recallQ.Slug + `"]`,
+	}); err != nil {
+		t.Fatalf("seed quiz: %v", err)
+	}
+
+	rec := env.post(t, "/workspace/alpha/quiz/resume-check/start", "")
+	if rec.Code != 303 {
+		t.Fatalf("start status = %d, want 303", rec.Code)
+	}
+	loc := rec.Header().Get("Location")
+	attemptID := strings.TrimPrefix(loc, "/workspace/alpha/quiz/resume-check/attempt/")
+
+	rec = env.post(t, "/api/attempt",
+		`{"quiz_attempt_id":`+attemptID+`,"question_id":`+strconv.FormatInt(choiceQ.ID, 10)+`,"response":"0","latency_ms":100}`)
+	if rec.Code != 200 {
+		t.Fatalf("submit choice status = %d; body: %s", rec.Code, rec.Body.String())
+	}
+	rec = env.post(t, "/api/attempt",
+		`{"quiz_attempt_id":`+attemptID+`,"question_id":`+strconv.FormatInt(recallQ.ID, 10)+`,"correct":false,"latency_ms":100}`)
+	if rec.Code != 200 {
+		t.Fatalf("submit recall status = %d; body: %s", rec.Code, rec.Body.String())
+	}
+
+	rec = env.get(t, loc)
+	if rec.Code != 200 {
+		t.Fatalf("resume status = %d", rec.Code)
+	}
+	body := rec.Body.String()
+	marker := `<script type="application/json" id="attempt-data">`
+	start := strings.Index(body, marker)
+	if start < 0 {
+		t.Fatalf("attempt-data script not found")
+	}
+	payload := body[start+len(marker):]
+	if end := strings.Index(payload, "</script>"); end >= 0 {
+		payload = payload[:end]
+	}
+	var data struct {
+		Answered map[string]struct {
+			Selected     int  `json:"selected"`
+			CorrectIndex int  `json:"correctIndex"`
+			IsCorrect    bool `json:"isCorrect"`
+		} `json:"answered"`
+	}
+	if err := json.Unmarshal([]byte(payload), &data); err != nil {
+		t.Fatalf("parse attempt-data: %v; payload: %s", err, payload)
+	}
+	choiceAns, ok := data.Answered[strconv.FormatInt(choiceQ.ID, 10)]
+	if !ok {
+		t.Fatalf("choice answer missing from resume data: %s", payload)
+	}
+	if choiceAns.Selected != 0 || choiceAns.CorrectIndex != 1 || choiceAns.IsCorrect {
+		t.Errorf("choice answer = %+v, want selected=0 correctIndex=1 isCorrect=false", choiceAns)
+	}
+	recallAns, ok := data.Answered[strconv.FormatInt(recallQ.ID, 10)]
+	if !ok {
+		t.Fatalf("recall answer missing from resume data: %s", payload)
+	}
+	if recallAns.IsCorrect {
+		t.Errorf("recall answer = %+v, want isCorrect=false", recallAns)
+	}
+}
+
 // ── Highlights API ──
 
 func TestHighlightsAPI(t *testing.T) {

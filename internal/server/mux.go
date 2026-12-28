@@ -1151,7 +1151,14 @@ func handleQuizAttemptPage(store *db.Store) http.HandlerFunc {
 		// Resolve question slugs to full questions (without correct answers
 		// for choice; with reveal text for recall).
 		slugs, _ := quiz.ParseItems()
+		attemptByQuestion := map[int64]db.Attempt{}
+		if attempts, err := wsStore.GetAttempts(attemptID); err == nil {
+			for _, a := range attempts {
+				attemptByQuestion[a.QuestionID] = a
+			}
+		}
 		var questions []render.AttemptQuestion
+		answered := map[int64]render.AttemptAnswer{}
 		for _, qslug := range slugs {
 			q, err := wsStore.GetQuestionBySlug(qslug)
 			if err != nil {
@@ -1178,17 +1185,13 @@ func handleQuizAttemptPage(store *db.Store) http.HandlerFunc {
 				Reveal:  reveal,
 				RawURL:  rawURL,
 			})
-		}
-
-		// Mark already-answered questions (for resume).
-		answeredIDs := map[int64]bool{}
-		answeredResults := map[int64]bool{}
-		if answered, err := wsStore.GetAttempts(attemptID); err == nil {
-			for _, a := range answered {
-				answeredIDs[a.QuestionID] = true
-				if a.Correct != nil {
-					answeredResults[a.QuestionID] = *a.Correct
+			if a, ok := attemptByQuestion[q.ID]; ok {
+				ans := render.AttemptAnswer{IsCorrect: a.Correct != nil && *a.Correct}
+				if cc, ok := cfg.(db.ChoiceConfig); ok {
+					ans.CorrectIndex = cc.Key
+					ans.Selected, _ = strconv.Atoi(a.Response)
 				}
+				answered[q.ID] = ans
 			}
 		}
 
@@ -1200,8 +1203,7 @@ func handleQuizAttemptPage(store *db.Store) http.HandlerFunc {
 			QuizTitle:        quiz.Title,
 			AttemptID:        attemptID,
 			Questions:        questions,
-			AnsweredIDs:      answeredIDs,
-			AnsweredResults:  answeredResults,
+			Answered:         answered,
 			AutoSubmitChoice: settings.AutoSubmitChoice,
 		}
 		writePage(w, &sd, quiz.Title, name, "quiz", 0, slug, render.QuizAttempt(data))

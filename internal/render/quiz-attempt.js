@@ -6,10 +6,10 @@
   var answeredIds = {};
   var results = {};
   var responses = {};
-  data.answeredIds.forEach(function(id) {
+  Object.keys(data.answered).forEach(function(id) {
     answeredIds[id] = true;
-    var r = data.answeredResults[String(id)];
-    results[id] = r === true;
+    results[id] = data.answered[id].isCorrect;
+    responses[id] = data.answered[id];
   });
 
   var currentIdx = 0;
