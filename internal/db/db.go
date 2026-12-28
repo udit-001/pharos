@@ -11,7 +11,6 @@ import (
 
 	"github.com/gofrs/flock"
 	"github.com/jmoiron/sqlx"
-	"github.com/udit-001/pharos/internal/migrate"
 	_ "modernc.org/sqlite"
 )
 
@@ -81,6 +80,85 @@ func acquireDBLock(dbPath string, exclusive bool) (*flock.Flock, error) {
 	return l, nil
 }
 
+func lockExclusive(dbPath, consequence string) (*flock.Flock, error) {
+	l, err := acquireDBLock(dbPath, true)
+	if errors.Is(err, ErrDBLocked) {
+		return nil, fmt.Errorf("%w — %s\n\n  Fix: run 'pharos stop' to stop the dashboard, then retry", ErrDBLocked, consequence)
+	}
+	return l, err
+}
+
+type lockMode int
+
+const (
+	modeShared lockMode = iota
+	modeExclusive
+)
+
+type dbHandle struct {
+	path string
+	db   *sql.DB
+	lock *flock.Flock
+}
+
+func acquireMode(path string, mode lockMode) (*flock.Flock, error) {
+	if mode == modeExclusive {
+		return lockExclusive(path, "migrations need exclusive database access")
+	}
+	return acquireDBLock(path, false)
+}
+
+func openHandle(path string, mode lockMode) (*dbHandle, error) {
+	dir := filepath.Dir(path)
+	if dir != "." {
+		if err := os.MkdirAll(dir, 0755); err != nil {
+			return nil, fmt.Errorf("create db directory: %w", err)
+		}
+	}
+
+	lock, err := acquireMode(path, mode)
+	if err != nil {
+		return nil, err
+	}
+
+	db, err := sql.Open("sqlite", dsn(path))
+	if err != nil {
+		_ = lock.Unlock()
+		return nil, fmt.Errorf("open db: %w", err)
+	}
+
+	db.SetMaxOpenConns(maxOpenConns)
+
+	if _, err := db.Exec("PRAGMA journal_mode=WAL"); err != nil {
+		_ = db.Close()
+		_ = lock.Unlock()
+		return nil, fmt.Errorf("enable WAL: %w", err)
+	}
+
+	return &dbHandle{path: path, db: db, lock: lock}, nil
+}
+
+func (h *dbHandle) close() error {
+	if h.lock != nil {
+		_ = h.lock.Unlock()
+		h.lock = nil
+	}
+	return h.db.Close()
+}
+
+func (h *dbHandle) lockAs(mode lockMode) error {
+	if h.lock != nil {
+		_ = h.lock.Unlock()
+		h.lock = nil
+	}
+	lock, err := acquireMode(h.path, mode)
+	if err != nil {
+		return err
+	}
+	h.lock = lock
+	return nil
+}
+
 // dsn adds the per-connection pragmas to the SQLite connection string; a
 // PRAGMA run via Exec only applies to the one pooled connection that ran it.
 func dsn(path string) string {
@@ -110,104 +188,47 @@ func (s *Store) SQL() *sql.DB { return s.db.DB }
 // operation holds the exclusive lock, Open fails immediately with
 // ErrDBLocked instead of racing it.
 func Open(path string) (*Store, error) {
-	dir := filepath.Dir(path)
-	if dir != "." {
-		if err := os.MkdirAll(dir, 0755); err != nil {
-			return nil, fmt.Errorf("create db directory: %w", err)
-		}
-	}
-
-	lock, err := acquireDBLock(path, false)
+	h, err := openHandle(path, modeShared)
 	if err != nil {
 		return nil, err
 	}
 
-	db, err := sqlx.Open("sqlite", dsn(path))
-	if err != nil {
-		_ = lock.Unlock()
-		return nil, fmt.Errorf("open db: %w", err)
-	}
-
-	db.DB.SetMaxOpenConns(maxOpenConns)
-
-	if _, err := db.Exec("PRAGMA journal_mode=WAL"); err != nil {
-		_ = db.Close()
-		_ = lock.Unlock()
-		return nil, fmt.Errorf("enable WAL: %w", err)
-	}
-
-	pending, err := migrate.Pending(db.DB)
-	if err != nil {
-		_ = db.Close()
-		_ = lock.Unlock()
-		return nil, fmt.Errorf("check pending migrations: %w", err)
-	}
-
-	if pending {
-		snapshotPath := path + ".pre-migrate"
-		if err := snapshotDB(db.DB, snapshotPath); err != nil {
-			_ = db.Close()
-			_ = lock.Unlock()
-			return nil, fmt.Errorf("snapshot db: %w", err)
-		}
-
-		if err := migrate.Up(db.DB); err != nil {
-			_ = db.Close()
-			if rerr := restoreDB(path, snapshotPath, lock); rerr != nil {
-				return nil, fmt.Errorf("run migrations: %w (restore failed: %v)", err, rerr)
-			}
-			return nil, fmt.Errorf("run migrations: %w", err)
-		}
-
-		_ = os.Remove(snapshotPath)
+	if err := migrateIfPending(h); err != nil {
+		_ = h.close()
+		return nil, err
 	}
 
 	// Backfill slugs for lessons and learning records.
 	// All operations are idempotent — safe to re-run on restart.
-	if err := backfillSlugs(db.DB); err != nil {
+	if err := backfillSlugs(h.db); err != nil {
+		_ = h.close()
 		return nil, fmt.Errorf("backfill slugs: %w", err)
 	}
 
-	store := &Store{db: db, lock: lock}
-
-	return store, nil
+	return &Store{db: sqlx.NewDb(h.db, "sqlite"), lock: h.lock}, nil
 }
 
-// OpenRaw opens a raw *sql.DB without migrations or sqlx wrapping.
-// Used by the migrate CLI commands to avoid double-migration.
+// OpenRaw opens a raw *sql.DB without migrations or sqlx wrapping while
+// holding the shared lock. Used by read-only migrate commands.
 func OpenRaw(path string) (*sql.DB, error) {
-	dir := filepath.Dir(path)
-	if dir != "." {
-		if err := os.MkdirAll(dir, 0755); err != nil {
-			return nil, fmt.Errorf("create db directory: %w", err)
-		}
-	}
+	return openRaw(path, modeShared)
+}
 
-	lock, err := acquireDBLock(path, false)
+// OpenForMigration opens a raw *sql.DB while holding the exclusive lock, so
+// schema-changing migrate commands refuse while the dashboard is running.
+func OpenForMigration(path string) (*sql.DB, error) {
+	return openRaw(path, modeExclusive)
+}
+
+func openRaw(path string, mode lockMode) (*sql.DB, error) {
+	h, err := openHandle(path, mode)
 	if err != nil {
 		return nil, err
 	}
-	// OpenRaw returns a bare *sql.DB with no Close hook we can attach the
-	// lock to, and its callers are short-lived migrate verbs. Park the
-	// handle in a registry so a GC finalizer cannot close the fd (and drop
-	// the lock) while the verb runs; process exit releases the rest.
-	rawLocks = append(rawLocks, lock)
-
-	db, err := sql.Open("sqlite", dsn(path))
-	if err != nil {
-		_ = lock.Unlock()
-		return nil, fmt.Errorf("open db: %w", err)
-	}
-
-	db.SetMaxOpenConns(maxOpenConns)
-
-	if _, err := db.Exec("PRAGMA journal_mode=WAL"); err != nil {
-		_ = db.Close()
-		_ = lock.Unlock()
-		return nil, fmt.Errorf("enable WAL: %w", err)
-	}
-
-	return db, nil
+	// Callers get a bare *sql.DB with no Close hook for the lock; park the
+	// lock so a GC finalizer cannot drop it mid-verb. Process exit releases it.
+	rawLocks = append(rawLocks, h.lock)
+	return h.db, nil
 }
 
 func (s *Store) Close() error {
@@ -219,23 +240,34 @@ func (s *Store) Close() error {
 	return s.db.Close()
 }
 
-// rawLocks keeps OpenRaw's shared locks referenced for the life of the
-// process. os.File-based locks are released when the fd is finalized, so a
-// dropped reference would silently release the lock mid-verb. Migrate verbs
-// are one-shot CLI processes; the kernel reclaims everything at exit.
+// rawLocks keeps raw-handle locks referenced for the life of the process.
+// os.File-based locks are released when the fd is finalized, so a dropped
+// reference would silently release the lock mid-verb. Migrate verbs are
+// one-shot CLI processes; the kernel reclaims everything at exit.
 var rawLocks []*flock.Flock
 
-// AcquireExclusive takes the exclusive db lock for a destructive file
-// operation (init --force's recreate). While any process — server or CLI
-// verb — holds the shared lock, it fails with a message naming the fix
-// instead of racing the live holder's WAL (LEARN-235). Callers release
-// with Unlock before any subsequent shared acquisition (db.Open).
-func AcquireExclusive(dbPath string) (*flock.Flock, error) {
-	l, err := acquireDBLock(dbPath, true)
-	if errors.Is(err, ErrDBLocked) {
-		return nil, fmt.Errorf("another Pharos process has the database open — recreating it now would corrupt the data\n\n  Fix: run 'pharos stop' to stop the dashboard, then retry")
+// Recreate deletes the database files and creates a fresh migrated database.
+// It takes the exclusive lock so it refuses while any process — server or CLI
+// verb — has the database open (LEARN-235).
+func Recreate(path string) error {
+	lock, err := lockExclusive(path, "recreating it now would corrupt the data")
+	if err != nil {
+		return err
 	}
-	return l, err
+	for _, suffix := range []string{"", "-wal", "-shm"} {
+		if err := os.Remove(path + suffix); err != nil && !os.IsNotExist(err) {
+			_ = lock.Unlock()
+			return fmt.Errorf("remove existing database: %w", err)
+		}
+	}
+	if err := lock.Unlock(); err != nil {
+		return fmt.Errorf("release db lock: %w", err)
+	}
+	s, err := Open(path)
+	if err != nil {
+		return err
+	}
+	return s.Close()
 }
 
 // IndexSearch rebuilds the search index for all entity types across all

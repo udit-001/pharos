@@ -102,6 +102,9 @@ without needing --workspace.`,
 		dataDir := resolveDataDir()
 		s, err := db.Open(filepath.Join(dataDir, "pharos.db"))
 		if err != nil {
+			if errors.Is(err, db.ErrDBLocked) {
+				return fmt.Errorf("open database: %w", err)
+			}
 			return fmt.Errorf("open database: %w\n\n  Run 'pharos init' to set up pharos", err)
 		}
 		ctx := context.WithValue(cmd.Context(), ctxStore{}, s)

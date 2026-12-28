@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/gofrs/flock"
@@ -78,6 +79,52 @@ func TestOpenRefusesWhileDestructiveOpHoldsExclusive(t *testing.T) {
 	}
 	if !errors.Is(err, ErrDBLocked) {
 		t.Fatalf("err = %v, want ErrDBLocked", err)
+	}
+}
+
+func TestOpenRefusesPendingMigrationWhileAnotherProcessHoldsShared(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "pharos.db")
+	other := openLock(t, path)
+	ok, err := other.TryRLock()
+	if err != nil || !ok {
+		t.Fatalf("precondition: shared lock: ok=%v err=%v", ok, err)
+	}
+	defer other.Unlock()
+
+	s, err := Open(path)
+	if err == nil {
+		_ = s.Close()
+		t.Fatal("Open must refuse pending migration while another shared lock is held")
+	}
+	if !errors.Is(err, ErrDBLocked) {
+		t.Fatalf("err = %v, want ErrDBLocked", err)
+	}
+	if !strings.Contains(err.Error(), "pharos stop") {
+		t.Fatalf("refusal must name the fix (pharos stop), got: %v", err)
+	}
+	if _, statErr := os.Stat(path + ".pre-migrate"); !os.IsNotExist(statErr) {
+		t.Fatalf("snapshot file left behind after refused migration: %v", statErr)
+	}
+}
+
+func TestOpenForMigrationRefusesWhileDatabaseOpen(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "pharos.db")
+	s, err := Open(path)
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	defer s.Close()
+
+	raw, err := OpenForMigration(path)
+	if err == nil {
+		_ = raw.Close()
+		t.Fatal("OpenForMigration must refuse while the database is open")
+	}
+	if !errors.Is(err, ErrDBLocked) {
+		t.Fatalf("err = %v, want ErrDBLocked", err)
+	}
+	if !strings.Contains(err.Error(), "pharos stop") {
+		t.Fatalf("refusal must name the fix (pharos stop), got: %v", err)
 	}
 }
 

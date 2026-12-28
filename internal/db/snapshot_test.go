@@ -6,8 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-
-	"github.com/gofrs/flock"
 )
 
 func TestPoolConnectionsCarryPragmas(t *testing.T) {
@@ -110,7 +108,7 @@ func TestOpenSnapshotsOnlyWhenMigrationPending(t *testing.T) {
 	}
 }
 
-func TestRestoreRequiresExclusiveLock(t *testing.T) {
+func TestRestoreReplacesDatabaseAndDropsWAL(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "pharos.db")
 	store, err := Open(path)
 	if err != nil {
@@ -123,38 +121,37 @@ func TestRestoreRequiresExclusiveLock(t *testing.T) {
 	if err := snapshotDB(store.SQL(), backup); err != nil {
 		t.Fatalf("snapshot: %v", err)
 	}
+	if _, err := store.AddWorkspace(Workspace{Name: "drop", Path: "/tmp/drop"}); err != nil {
+		t.Fatalf("add workspace: %v", err)
+	}
 	if err := store.Close(); err != nil {
 		t.Fatalf("close: %v", err)
 	}
+	for _, suffix := range []string{"-wal", "-shm"} {
+		if err := os.WriteFile(path+suffix, []byte("stale"), 0o600); err != nil {
+			t.Fatalf("write stale %s: %v", suffix, err)
+		}
+	}
 
-	other := flock.New(lockPath(path))
-	ok, err := other.TryRLock()
-	if err != nil || !ok {
-		t.Fatalf("precondition: shared lock: ok=%v err=%v", ok, err)
-	}
-	shared, err := acquireDBLock(path, false)
-	if err != nil {
-		t.Fatalf("shared lock: %v", err)
-	}
-	if err := restoreDB(path, backup, shared); err == nil {
-		t.Fatal("restore succeeded while another shared lock was held")
-	}
-	_ = other.Unlock()
-
-	shared, err = acquireDBLock(path, false)
-	if err != nil {
-		t.Fatalf("shared lock retry: %v", err)
-	}
-	if err := restoreDB(path, backup, shared); err != nil {
+	if err := restoreDB(path, backup); err != nil {
 		t.Fatalf("restore: %v", err)
 	}
-	exclusive := flock.New(lockPath(path))
-	locked, err := exclusive.TryLock()
+	for _, suffix := range []string{"-wal", "-shm"} {
+		if _, err := os.Stat(path + suffix); !os.IsNotExist(err) {
+			t.Fatalf("stale %s survived restore: %v", suffix, err)
+		}
+	}
+
+	restored, err := Open(path)
 	if err != nil {
-		t.Fatalf("trylock: %v", err)
+		t.Fatalf("open restored: %v", err)
 	}
-	if !locked {
-		t.Fatal("exclusive lock still held after restore returned")
+	defer restored.Close()
+	workspaces, err := restored.GetWorkspaces()
+	if err != nil {
+		t.Fatalf("list workspaces: %v", err)
 	}
-	_ = exclusive.Unlock()
+	if len(workspaces) != 1 || workspaces[0].Name != "keep" {
+		t.Fatalf("restored workspaces = %+v, want only keep", workspaces)
+	}
 }

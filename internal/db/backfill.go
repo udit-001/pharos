@@ -9,36 +9,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/gofrs/flock"
 	"github.com/udit-001/pharos/internal/extract"
 )
-
-func snapshotDB(db *sql.DB, backupPath string) error {
-	if err := os.Remove(backupPath); err != nil && !os.IsNotExist(err) {
-		return err
-	}
-	_, err := db.Exec(`VACUUM INTO ?`, backupPath)
-	return err
-}
-
-func restoreDB(path, backupPath string, shared *flock.Flock) error {
-	_ = shared.Unlock()
-	excl, err := acquireDBLock(path, true)
-	if err != nil {
-		return fmt.Errorf("acquire exclusive lock: %w", err)
-	}
-	defer excl.Unlock()
-
-	for _, p := range []string{path, path + "-wal", path + "-shm"} {
-		if err := os.Remove(p); err != nil && !os.IsNotExist(err) {
-			return fmt.Errorf("remove %s: %w", p, err)
-		}
-	}
-	if err := os.Rename(backupPath, path); err != nil {
-		return fmt.Errorf("restore snapshot: %w", err)
-	}
-	return nil
-}
 
 // backfillSlugs assigns slugs to lessons and learning_records, rewrites
 // seq-based in-lesson links, and adds uniqueness constraints.
