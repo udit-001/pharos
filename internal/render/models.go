@@ -9,7 +9,10 @@ type Frame struct {
 	ActiveType string // "", "lesson", "record", "ref" (sidebar highlight)
 	ActiveSeq  int    // active sequence number (sidebar highlight for lesson/record)
 	ActiveSlug string // active slug (sidebar highlight for ref)
-	Sidebar    Sidebar
+	// InterCSSURL is the vendored Inter @font-face stylesheet URL. Empty
+	// means the cache is unavailable and the page falls back to system sans.
+	InterCSSURL string
+	Sidebar     Sidebar
 }
 
 // Workspace is the render-owned projection of a workspace. It carries only

@@ -883,6 +883,28 @@ func TestInterFontInjection(t *testing.T) {
 	}
 }
 
+func TestDashboardUsesVendoredInterFont(t *testing.T) {
+	env := newTestEnv(t)
+	env.emptyVendor(t)
+
+	body := env.get(t, "/").Body.String()
+	if strings.Contains(body, "fonts.googleapis.com") || strings.Contains(body, "fonts.gstatic.com") {
+		t.Error("dashboard must not reference Google Fonts")
+	}
+	if strings.Contains(body, "/vendor/inter/") {
+		t.Error("empty cache must not link the Inter stylesheet")
+	}
+
+	env.seedVendor(t, map[string]string{"inter/inter-latin.woff2": "woff2-bytes"})
+	body = env.get(t, "/").Body.String()
+	if !strings.Contains(body, `href="/vendor/inter/inter.css?v=`) {
+		t.Error("dashboard should link the vendored Inter stylesheet when cached")
+	}
+	if strings.Contains(body, "fonts.googleapis.com") || strings.Contains(body, "fonts.gstatic.com") {
+		t.Error("dashboard must not reference Google Fonts even when vendored font is cached")
+	}
+}
+
 func TestStyleAutoInjection(t *testing.T) {
 	env := newTestEnv(t)
 	wsStore, _ := env.store.Workspace("alpha")

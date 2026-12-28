@@ -91,9 +91,9 @@ WCAG AA is enforced by construction:
 - **Family:** Inter, single sans-serif, weights 400/500/600/700
   (`web/input.css:8`, `frame.templ:27`). No serif, no display pairing — the
   contrast axis is weight, not family.
-- **Delivery:** Google Fonts `<link>` in the dashboard
-  (`frame.templ:25-27`); **vendored** `inter-latin.woff2` `@font-face` in lesson
-  iframes (`seed/style.css:1-7`) so lessons work offline.
+- **Delivery:** vendored `inter-latin.woff2` `@font-face` in both the dashboard
+  (`/vendor/inter/inter.css`, gated on the cached font) and lesson iframes
+  (`seed/style.css:1-7`) so both work offline.
 - **Prose scale** (shared by dashboard `.prose` and iframe base styles):
 
 | Element | Size | Weight | Color | Letter-spacing |
@@ -376,7 +376,7 @@ iframes. The rendering stack is **on-demand and vendored per-workspace**:
 | Concern | Asset | Theming | Add command |
 |---|---|---|---|
 | Base styles | `assets/style.css` (seeded) | CSS vars (auto) | (auto) |
-| Inter font | `assets/fonts/inter-latin.woff2` | — | (auto) |
+| Inter font | `inter-latin.woff2` (global vendor cache) | — | auto — global vendor cache |
 | Code highlight | `highlight.min.js` + `highlight.css` | Nord token CSS vars | auto — global vendor cache |
 | Math (KaTeX) | `katex.*` + `katex-render.js` | inherits `currentColor` | auto — global vendor cache |
 | Diagrams (mermaid) | `mermaid.min.js` + `mermaid-theme.js` + lightbox | retint on toggle | auto — global vendor cache |

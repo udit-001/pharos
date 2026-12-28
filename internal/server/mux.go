@@ -305,16 +305,24 @@ func toRenderQuizzes(qs []db.SidebarQuiz) []render.QuizEntry {
 	return out
 }
 
+func interFontCSSURL() string {
+	if vendor.URL("inter", "inter-latin.woff2") == "" {
+		return ""
+	}
+	return vendor.URL("inter", "inter.css")
+}
+
 // writePage renders a full page and writes it to the response. If sd is
 // non-nil, it's used for the sidebar; nil gives an empty sidebar (dashboard).
 func writePage(w http.ResponseWriter, sd *db.SidebarData, title, activeWS, activeType string, activeSeq int, activeSlug string, content string) {
 	f := render.Frame{
-		Title:      title,
-		ActiveWS:   activeWS,
-		ActiveType: activeType,
-		ActiveSeq:  activeSeq,
-		ActiveSlug: activeSlug,
-		Sidebar:    toRenderSidebar(sd),
+		Title:       title,
+		ActiveWS:    activeWS,
+		ActiveType:  activeType,
+		ActiveSeq:   activeSeq,
+		ActiveSlug:  activeSlug,
+		InterCSSURL: interFontCSSURL(),
+		Sidebar:     toRenderSidebar(sd),
 	}
 	fmt.Fprint(w, render.Page(f, content))
 }
