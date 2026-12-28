@@ -56,8 +56,16 @@ type workbenchEventsRequest struct {
 	Events []workbench.WorkbenchEvent `json:"events"`
 }
 
-// handleIngestWorkbenchEvents accepts a batch of bench events, validates
-// them, and persists valid ones atomically (decision 2: all-or-nothing).
+type workbenchEventsRejection struct {
+	Index int    `json:"index"`
+	Error string `json:"error"`
+}
+
+type workbenchEventsResponse struct {
+	Accepted int                        `json:"accepted"`
+	Rejected []workbenchEventsRejection `json:"rejected"`
+}
+
 func handleIngestWorkbenchEvents(store *db.Store) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		name := r.PathValue("name")
@@ -67,9 +75,14 @@ func handleIngestWorkbenchEvents(store *db.Store) http.HandlerFunc {
 			return
 		}
 
-		body, err := io.ReadAll(io.LimitReader(r.Body, 1<<20)) // 1 MB safety cap
+		const maxBody = 1 << 20
+		body, err := io.ReadAll(io.LimitReader(r.Body, maxBody+1))
 		if err != nil {
 			jsonError(w, "failed to read request body", 400)
+			return
+		}
+		if len(body) > maxBody {
+			jsonError(w, "request body exceeds 1 MB limit", 413)
 			return
 		}
 
@@ -84,24 +97,18 @@ func handleIngestWorkbenchEvents(store *db.Store) http.HandlerFunc {
 			return
 		}
 
-		// Batch cap: 50 events max (decision 2).
 		const maxBatch = 50
 		if len(req.Events) > maxBatch {
 			jsonError(w, "batch exceeds maximum of 50 events", 400)
 			return
 		}
 
-		// Validate all events first (all-or-nothing).
+		result := workbenchEventsResponse{Rejected: []workbenchEventsRejection{}}
 		for i, ev := range req.Events {
 			if err := workbench.ValidateEvent(ev); err != nil {
-				jsonError(w, "event["+itoa(i)+"]: "+err.Error(), 400)
-				return
+				result.Rejected = append(result.Rejected, workbenchEventsRejection{Index: i, Error: err.Error()})
+				continue
 			}
-		}
-
-		// Persist all events.
-		accepted := 0
-		for _, ev := range req.Events {
 			count, err := wsStore.AddWorkbenchEvent(
 				ev.ID, ev.Namespace, ev.Type, ev.Ts, string(ev.Payload),
 			)
@@ -109,10 +116,10 @@ func handleIngestWorkbenchEvents(store *db.Store) http.HandlerFunc {
 				jsonError(w, "failed to store event: "+err.Error(), 500)
 				return
 			}
-			accepted += int(count)
+			result.Accepted += int(count)
 		}
 
-		jsonResponse(w, map[string]int{"accepted": accepted})
+		jsonResponse(w, result)
 	}
 }
 

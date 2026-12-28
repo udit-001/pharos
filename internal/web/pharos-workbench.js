@@ -293,26 +293,62 @@
     }
   });
 
+  var batchSize = 50;
+
   function flush() {
     if (inflight || !pending.length) return;
     inflight = true;
-    var batch = pending.slice(0, 50);
+    var batch = pending.slice(0, batchSize);
     fetch(apiURL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ events: batch }),
       keepalive: true, // the visibilitychange flush may outlive the page
     }).then(function (res) {
-      inflight = false;
-      if (res.ok || (res.status >= 400 && res.status < 500)) {
-        pending = pending.slice(batch.length);
-        retryMs = BACKOFF_START;
-        idbSave();
-        if (pending.length) flush(); // more than one chunk was queued
-      } else {
-        retryFlush();
+      if (res.ok) {
+        res.json().catch(function () { return {}; }).then(function (body) {
+          var rejected = (body && body.rejected) || [];
+          for (var i = 0; i < rejected.length; i++) {
+            console.warn('[pharos-workbench] rejected event[' + rejected[i].index + ']: ' + rejected[i].error);
+          }
+          dropBatch(batch);
+        });
+        return;
       }
+      if (res.status === 403) { retryFlush(); return; }
+      if (res.status === 404) { dropBatch(batch); return; }
+      if (res.status === 413) { shrinkBatch(batch); return; }
+      if (res.status >= 400 && res.status < 500) {
+        res.text().then(function (text) {
+          console.warn('[pharos-workbench] batch rejected: HTTP ' + res.status + ' ' + text);
+          dropBatch(batch);
+        }, function () { dropBatch(batch); });
+        return;
+      }
+      retryFlush();
     }, retryFlush);
+  }
+
+  function dropBatch(batch) {
+    inflight = false;
+    pending = pending.slice(batch.length);
+    retryMs = BACKOFF_START;
+    idbSave();
+    if (pending.length) flush();
+  }
+
+  function shrinkBatch(batch) {
+    inflight = false;
+    if (batch.length <= 1) {
+      console.warn('[pharos-workbench] dropping oversized event', batch[0]);
+      pending = pending.slice(1);
+      batchSize = 50;
+      idbSave();
+      if (pending.length) flush();
+      return;
+    }
+    batchSize = Math.max(1, Math.floor(batch.length / 2));
+    flush();
   }
 
   function retryFlush() {

@@ -1520,10 +1520,13 @@ func TestIngestWorkbenchEvents_HappyPath(t *testing.T) {
 	if rec.Code != 200 {
 		t.Fatalf("status = %d, want 200; body: %s", rec.Code, rec.Body.String())
 	}
-	var result map[string]int
+	var result workbenchEventsResponse
 	json.Unmarshal(rec.Body.Bytes(), &result)
-	if result["accepted"] != 1 {
-		t.Errorf("accepted = %d, want 1", result["accepted"])
+	if result.Accepted != 1 {
+		t.Errorf("accepted = %d, want 1", result.Accepted)
+	}
+	if len(result.Rejected) != 0 {
+		t.Errorf("rejected = %v, want none", result.Rejected)
 	}
 }
 
@@ -1550,17 +1553,48 @@ func TestIngestWorkbenchEvents_BatchOverCap(t *testing.T) {
 	}
 }
 
-func TestIngestWorkbenchEvents_ValidationFailure(t *testing.T) {
+func TestIngestWorkbenchEvents_PartialAccept(t *testing.T) {
 	env := newTestEnv(t)
 
-	// Missing "type" field.
-	body := `{"events":[{"id":"ev-1","ts":"2026-01-01T00:00:00Z","payload":{}}]}`
+	body := `{"events":[{"id":"ev-1","namespace":"default","type":"info","ts":"2026-01-01T00:00:00Z","payload":{}},{"id":"ev-2","ts":"2026-01-01T00:00:00Z","payload":{}},{"id":"ev-3","namespace":"default","type":"query","ts":"2026-01-01T00:00:00Z","payload":{"sql":"SELECT 1","ok":true}}]}`
 	rec := env.post(t, "/api/workspaces/name/alpha/workbench-events", body)
-	if rec.Code != 400 {
-		t.Errorf("validation failure should 400; got %d", rec.Code)
+	if rec.Code != 200 {
+		t.Fatalf("partial batch should 200; got %d; body: %s", rec.Code, rec.Body.String())
 	}
-	if !strings.Contains(rec.Body.String(), `event[0]`) {
-		t.Errorf("error should mention event[0], got: %s", rec.Body.String())
+	var result workbenchEventsResponse
+	json.Unmarshal(rec.Body.Bytes(), &result)
+	if result.Accepted != 2 {
+		t.Errorf("accepted = %d, want 2", result.Accepted)
+	}
+	if len(result.Rejected) != 1 || result.Rejected[0].Index != 1 || result.Rejected[0].Error == "" {
+		t.Errorf("rejected = %+v, want index 1 with error", result.Rejected)
+	}
+
+	rec = env.post(t, "/api/workspaces/name/alpha/workbench-events", body)
+	json.Unmarshal(rec.Body.Bytes(), &result)
+	if result.Accepted != 0 {
+		t.Errorf("resend accepted = %d, want 0", result.Accepted)
+	}
+}
+
+func TestIngestWorkbenchEvents_BodyTooLarge(t *testing.T) {
+	env := newTestEnv(t)
+
+	body := strings.Repeat("x", 1<<20+1)
+	rec := env.post(t, "/api/workspaces/name/alpha/workbench-events", body)
+	if rec.Code != 413 {
+		t.Errorf("oversized body should 413; got %d", rec.Code)
+	}
+}
+
+func TestIngestWorkbenchEvents_BodyAtLimit(t *testing.T) {
+	env := newTestEnv(t)
+
+	body := `{"events":[{"id":"ev-1","namespace":"default","type":"info","ts":"2026-01-01T00:00:00Z","payload":{}}]}`
+	body += strings.Repeat(" ", 1<<20-len(body))
+	rec := env.post(t, "/api/workspaces/name/alpha/workbench-events", body)
+	if rec.Code != 200 {
+		t.Errorf("body at 1 MB should be accepted; got %d; body: %s", rec.Code, rec.Body.String())
 	}
 }
 
@@ -1572,10 +1606,10 @@ func TestIngestWorkbenchEvents_IdempotentRetry(t *testing.T) {
 
 	// Retry same batch → accepted=0 (idempotent)
 	rec := env.post(t, "/api/workspaces/name/alpha/workbench-events", body)
-	var result map[string]int
+	var result workbenchEventsResponse
 	json.Unmarshal(rec.Body.Bytes(), &result)
-	if result["accepted"] != 0 {
-		t.Errorf("retry accepted = %d, want 0", result["accepted"])
+	if result.Accepted != 0 {
+		t.Errorf("retry accepted = %d, want 0", result.Accepted)
 	}
 }
 
