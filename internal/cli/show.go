@@ -7,6 +7,15 @@ import (
 	"github.com/udit-001/pharos/internal/urls"
 )
 
+// dashboardOrigin returns the origin for printed dashboard URLs: the port of
+// a running server (server.pid) when one is up, else the configured port.
+func dashboardOrigin() string {
+	if port, ok := runningServerPort(); ok {
+		return urls.Origin(port)
+	}
+	return urls.Origin(configPort())
+}
+
 type showSpec struct {
 	urlPath func(wsName string) string
 	label   string
@@ -22,7 +31,7 @@ func runShow(cmd *cobra.Command, spec showSpec) error {
 	}
 	ws := wsStore.Workspace()
 
-	url := urls.Origin(configPort()) + spec.urlPath(ws.Name)
+	url := dashboardOrigin() + spec.urlPath(ws.Name)
 
 	if jsonEnabled(cmd) {
 		printJSON(map[string]string{"url": url})

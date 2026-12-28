@@ -1,6 +1,11 @@
 package cli
 
 import (
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -35,5 +40,27 @@ func TestShowUsesConfiguredPort(t *testing.T) {
 				t.Fatalf("output = %s, want it to contain %s", out, want)
 			}
 		})
+	}
+}
+
+func TestShowUsesRunningServerPort(t *testing.T) {
+	testenv.Sandbox(t)
+	writeConfigWithPort(t, 9123)
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	defer srv.Close()
+	port := srv.Listener.Addr().(*net.TCPAddr).Port
+	writePidFile(t, port, os.Getpid())
+
+	store, cleanup := newTestStore(t)
+	defer cleanup()
+	if _, err := store.AddWorkspace(db.Workspace{Name: "bio", Path: t.TempDir()}); err != nil {
+		t.Fatalf("seed workspace: %v", err)
+	}
+
+	out := runWithStore(t, []string{"quiz", "show", "sql-basics", "-w", "bio", "--json"}, store)
+	want := `"url": "http://127.0.0.1:` + strconv.Itoa(port) + `/workspace/bio/quiz/sql-basics"`
+	if !strings.Contains(out, want) {
+		t.Fatalf("output = %s, want it to contain %s", out, want)
 	}
 }
