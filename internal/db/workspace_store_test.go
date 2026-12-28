@@ -333,6 +333,49 @@ func TestQuizAttemptLifecycle(t *testing.T) {
 	}
 }
 
+func TestQuizAttemptSubmitSameAnswerTwice(t *testing.T) {
+	store := newTestStore(t)
+	alpha := seedWorkspace(t, store, "alpha")
+	q, err := alpha.AddQuestion(Question{
+		Title:  "Capital of France",
+		Mode:   "choice",
+		Config: `{"options":["London","Paris","Berlin"],"key":1}`,
+	}, "")
+	if err != nil {
+		t.Fatalf("AddQuestion: %v", err)
+	}
+	quiz, err := alpha.AddQuiz(Quiz{Title: "Geography", Items: fmt.Sprintf(`["%s"]`, q.Slug)})
+	if err != nil {
+		t.Fatalf("AddQuiz: %v", err)
+	}
+	qa, err := alpha.CreateQuizAttempt(quiz.ID)
+	if err != nil {
+		t.Fatalf("CreateQuizAttempt: %v", err)
+	}
+
+	if _, err := alpha.SubmitAttempt(qa.ID, q.ID, "0", 100, nil); err != nil {
+		t.Fatalf("first SubmitAttempt: %v", err)
+	}
+	if _, err := alpha.SubmitAttempt(qa.ID, q.ID, "0", 150, nil); err != nil {
+		t.Fatalf("second SubmitAttempt: %v", err)
+	}
+
+	attempts, err := alpha.GetAttempts(qa.ID)
+	if err != nil {
+		t.Fatalf("GetAttempts: %v", err)
+	}
+	if len(attempts) != 1 {
+		t.Fatalf("attempts = %d, want 1 after double submit", len(attempts))
+	}
+	if attempts[0].Response != "0" || attempts[0].LatencyMs == nil || *attempts[0].LatencyMs != 150 {
+		t.Errorf("attempt row = %+v, want latest response and latency", attempts[0])
+	}
+	correct, total := alpha.ScoreAttempt(qa.ID)
+	if correct != 0 || total != 1 {
+		t.Errorf("ScoreAttempt = %d/%d, want 0/1", correct, total)
+	}
+}
+
 func TestGetQuizScores(t *testing.T) {
 	store := newTestStore(t)
 	alpha := seedWorkspace(t, store, "alpha")

@@ -773,10 +773,19 @@ func (w *WorkspaceStore) GetAttempts(quizAttemptID int64) ([]Attempt, error) {
 // For recall mode: the client self-grades and passes clientCorrect; the
 // server stores it as-is (never overrides the learner's self-assessment).
 func (w *WorkspaceStore) SubmitAttempt(quizAttemptID, questionID int64, response string, latencyMs int, clientCorrect *bool) (Attempt, error) {
-	// State machine guard: attempt must be in_progress.
-	qa, err := w.GetQuizAttempt(quizAttemptID)
+	tx, err := w.db().Begin()
 	if err != nil {
-		return Attempt{}, err
+		return Attempt{}, fmt.Errorf("begin tx: %w", err)
+	}
+	defer tx.Rollback()
+
+	// State machine guard: attempt must be in_progress.
+	qa, err := scanQuizAttempt(tx.QueryRow(
+		fmt.Sprintf("SELECT %s FROM quiz_attempts WHERE id = ?", quizAttemptColumns),
+		quizAttemptID,
+	))
+	if err != nil {
+		return Attempt{}, fmt.Errorf("quiz attempt %d not found: %w", quizAttemptID, err)
 	}
 	if qa.Status != "in_progress" {
 		return Attempt{}, fmt.Errorf("cannot submit to %s attempt", qa.Status)
@@ -811,18 +820,35 @@ func (w *WorkspaceStore) SubmitAttempt(quizAttemptID, questionID int64, response
 	}
 
 	now := nowTimestamp()
-	// Replace any existing answer for this question in this quiz attempt
-	// so re-answering doesn't accumulate duplicate rows.
-	w.db().Exec(`DELETE FROM attempts WHERE quiz_attempt_id = ? AND question_id = ?`, quizAttemptID, questionID)
-	result, err := w.db().Exec(
+	if _, err := tx.Exec(
+		`DELETE FROM attempts WHERE quiz_attempt_id = ? AND question_id = ?`,
+		quizAttemptID, questionID,
+	); err != nil {
+		return Attempt{}, fmt.Errorf("delete previous attempt: %w", err)
+	}
+	if _, err := tx.Exec(
 		`INSERT INTO attempts (quiz_attempt_id, question_id, correct, response, latency_ms, created_at)
-		 VALUES (?, ?, ?, ?, ?, ?)`,
+		 VALUES (?, ?, ?, ?, ?, ?)
+		 ON CONFLICT(quiz_attempt_id, question_id) DO UPDATE SET
+		     correct = excluded.correct,
+		     response = excluded.response,
+		     latency_ms = excluded.latency_ms,
+		     created_at = excluded.created_at`,
 		quizAttemptID, questionID, correct, response, latencyMs, now,
-	)
-	if err != nil {
+	); err != nil {
 		return Attempt{}, fmt.Errorf("insert attempt: %w", err)
 	}
-	id, _ := result.LastInsertId()
+
+	var id int64
+	if err := tx.QueryRow(
+		`SELECT id FROM attempts WHERE quiz_attempt_id = ? AND question_id = ?`,
+		quizAttemptID, questionID,
+	).Scan(&id); err != nil {
+		return Attempt{}, fmt.Errorf("read attempt: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return Attempt{}, fmt.Errorf("commit attempt: %w", err)
+	}
 	return Attempt{
 		ID: id, QuizAttemptID: quizAttemptID, QuestionID: questionID,
 		Correct: &correct, Response: response, LatencyMs: &latencyMs,
