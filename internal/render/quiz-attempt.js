@@ -82,7 +82,7 @@
   }
 
   function renderQuestion() {
-    submitted = false;
+    setSubmitting(false);
     var q = questions[currentIdx];
     renderStartTime = performance.now();
     var card = document.getElementById('question-area');
@@ -230,22 +230,27 @@
   }
   window._showGradeButtons = showGradeButtons;
 
-  function disableButtons() {
-    var submitBtn = document.getElementById('submit-btn');
-    if (submitBtn) submitBtn.disabled = true;
-    var gotIt = document.getElementById('got-it-btn');
-    if (gotIt) gotIt.disabled = true;
-    var notYet = document.getElementById('not-yet-btn');
-    if (notYet) notYet.disabled = true;
+  var submitControlIds = ['submit-btn', 'got-it-btn', 'not-yet-btn'];
+
+  function setSubmitting(value) {
+    submitted = value;
+    submitControlIds.forEach(function(id) {
+      var btn = document.getElementById(id);
+      if (btn) btn.disabled = value;
+    });
   }
 
   function showError(msg) {
     var actions = document.getElementById('attempt-actions');
     if (!actions) { actions = document.getElementById('question-area'); }
-    var err = document.createElement('div');
-    err.className = 'text-xs text-red-600';
+    var err = actions.querySelector('[data-attempt-error]');
+    if (!err) {
+      err = document.createElement('div');
+      err.setAttribute('data-attempt-error', '');
+      err.className = 'text-xs text-red-600';
+      actions.appendChild(err);
+    }
     err.textContent = msg || 'Something went wrong. Please try again.';
-    actions.appendChild(err);
   }
 
   function updateNav() {
@@ -253,43 +258,34 @@
     if (prevBtn) prevBtn.style.visibility = (currentIdx === 0) ? 'hidden' : 'visible';
   }
 
-  function submitChoice(q, sel) {
+  function sendAnswer(q, payload, onSuccess) {
     if (submitted) return;
-    submitted = true;
-    disableButtons();
-    var latency = Math.round(performance.now() - renderStartTime);
+    setSubmitting(true);
+    payload.quiz_attempt_id = attemptId;
+    payload.question_id = q.id;
+    payload.latency_ms = Math.round(performance.now() - renderStartTime);
     fetch('/api/attempt', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({quiz_attempt_id: attemptId, question_id: q.id, response: String(sel), latency_ms: latency})
+      body: JSON.stringify(payload)
     }).then(function(r) {
       if (!r.ok) throw new Error('Server error');
       return r.json();
-    }).then(function(res) {
-      showChoiceFeedback(q, sel, res);
-    }).catch(function(err) {
-      submitted = false;
+    }).then(onSuccess).catch(function(err) {
+      setSubmitting(false);
       showError('Failed to submit. Please try again.');
     });
   }
 
+  function submitChoice(q, sel) {
+    sendAnswer(q, {response: String(sel)}, function(res) {
+      showChoiceFeedback(q, sel, res);
+    });
+  }
+
   function submitRecall(q, isCorrect) {
-    if (submitted) return;
-    submitted = true;
-    disableButtons();
-    var latency = Math.round(performance.now() - renderStartTime);
-    fetch('/api/attempt', {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({quiz_attempt_id: attemptId, question_id: q.id, correct: isCorrect, latency_ms: latency})
-    }).then(function(r) {
-      if (!r.ok) throw new Error('Server error');
-      return r.json();
-    }).then(function(res) {
+    sendAnswer(q, {correct: isCorrect}, function() {
       showRecallFeedback(q, isCorrect);
-    }).catch(function(err) {
-      submitted = false;
-      showError('Failed to submit. Please try again.');
     });
   }
 
