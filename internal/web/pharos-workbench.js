@@ -304,8 +304,7 @@
       keepalive: true, // the visibilitychange flush may outlive the page
     }).then(function (res) {
       inflight = false;
-      if (res.ok) {
-        // Ack-then-drop: only acknowledged events leave the queue.
+      if (res.ok || (res.status >= 400 && res.status < 500)) {
         pending = pending.slice(batch.length);
         retryMs = BACKOFF_START;
         idbSave();
