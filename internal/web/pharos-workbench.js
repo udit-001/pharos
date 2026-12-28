@@ -266,11 +266,12 @@
   var es = null;
   function connectCommands() {
     if (es || !token) return; // no token → no command channel (server governs)
-    es = new EventSource('/api/events?topic=' + encodeURIComponent('workbench:' + cfg.workspace));
-    es.onmessage = onCommandEvent;
-    es.onerror = function () {
-      // EventSource reconnects on its own; drop the dead instance so a
-      // new one is created after the backoff reconnect.
+    var source = new EventSource('/api/events?topic=' + encodeURIComponent('workbench:' + cfg.workspace));
+    es = source;
+    source.onmessage = onCommandEvent;
+    source.onerror = function () {
+      if (es !== source) return;
+      source.close();
       es = null;
       setTimeout(connectCommands, 5000);
     };
