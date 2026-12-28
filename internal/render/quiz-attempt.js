@@ -3,7 +3,9 @@
   var data = JSON.parse(document.getElementById('attempt-data').textContent);
   var questions = data.questions;
   var attemptId = data.attemptId;
-  var attemptBase = '/workspace/' + encodeURIComponent(data.workspace) + '/quiz/' + encodeURIComponent(data.quizSlug) + '/attempt/' + attemptId;
+  var workspaceBase = '/workspace/' + encodeURIComponent(data.workspace);
+  var quizBase = workspaceBase + '/quiz/' + encodeURIComponent(data.quizSlug);
+  var attemptBase = quizBase + '/attempt/' + encodeURIComponent(attemptId);
   var answeredIds = {};
   var results = {};
   var responses = {};
@@ -391,8 +393,8 @@
     html += '<p class="text-sm text-slate-400 mt-1">' + (pct === 100 ? 'Perfect score!' : pct >= 50 ? 'Nice work.' : 'Keep practicing.') + '</p>';
     html += '</div>';
     html += '<div class="flex gap-3 justify-center mt-6">';
-    html += '<a href="/workspace/' + escapeHtml(data.workspace) + '/quiz/' + escapeHtml(data.quizSlug) + '/review/' + escapeHtml(attemptId) + '" class="bg-blue-700 text-white text-sm font-medium py-2 px-4 rounded-lg hover:bg-blue-700/90 transition-colors cursor-pointer">Review answers</a>';
-    html += '<a href="/workspace/' + escapeHtml(data.workspace) + '/quizzes" class="text-sm text-slate-500 hover:text-slate-700 py-2 px-4 transition-colors cursor-pointer">Back to quizzes</a>';
+    html += '<a href="' + quizBase + '/review/' + encodeURIComponent(attemptId) + '" class="bg-blue-700 text-white text-sm font-medium py-2 px-4 rounded-lg hover:bg-blue-700/90 transition-colors cursor-pointer">Review answers</a>';
+    html += '<a href="' + workspaceBase + '/quizzes" class="text-sm text-slate-500 hover:text-slate-700 py-2 px-4 transition-colors cursor-pointer">Back to quizzes</a>';
     html += '</div>';
     card.innerHTML = html;
   }
@@ -402,7 +404,7 @@
     fetch(attemptBase + '/abandon', {method: 'POST'})
       .then(function(r) {
         if (!r.ok) throw new Error('Server error');
-        window.location.href = '/workspace/' + encodeURIComponent(data.workspace) + '/quizzes';
+        window.location.href = workspaceBase + '/quizzes';
       })
       .catch(function() { showError('Failed to quit. Please try again.'); });
   };
