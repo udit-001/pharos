@@ -81,6 +81,20 @@ func Status(db *sql.DB) ([]*goose.MigrationStatus, error) {
 	return provider.Status(context.Background())
 }
 
+// Pending reports whether any embedded migration has not been applied yet.
+func Pending(db *sql.DB) (bool, error) {
+	statuses, err := Status(db)
+	if err != nil {
+		return false, err
+	}
+	for _, s := range statuses {
+		if s.State == goose.StatePending {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 // UpTo runs migrations up to a specific version.
 func UpTo(db *sql.DB, version int64) error {
 	provider, err := goose.NewProvider(

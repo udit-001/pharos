@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"time"
@@ -80,6 +81,16 @@ func acquireDBLock(dbPath string, exclusive bool) (*flock.Flock, error) {
 	return l, nil
 }
 
+// dsn adds the per-connection pragmas to the SQLite connection string; a
+// PRAGMA run via Exec only applies to the one pooled connection that ran it.
+func dsn(path string) string {
+	q := url.Values{}
+	q.Add("_pragma", "busy_timeout(5000)")
+	q.Add("_pragma", "foreign_keys(1)")
+	q.Add("_pragma", "synchronous(NORMAL)")
+	return path + "?" + q.Encode()
+}
+
 // nowTimestamp returns the current UTC time as a fixed-width RFC3339 string.
 // This is the single source of truth for timestamp formatting across
 // all write paths, ensuring ORDER BY works correctly on TEXT columns.
@@ -111,40 +122,45 @@ func Open(path string) (*Store, error) {
 		return nil, err
 	}
 
-	db, err := sqlx.Open("sqlite", path)
+	db, err := sqlx.Open("sqlite", dsn(path))
 	if err != nil {
+		_ = lock.Unlock()
 		return nil, fmt.Errorf("open db: %w", err)
 	}
 
 	db.DB.SetMaxOpenConns(maxOpenConns)
 
 	if _, err := db.Exec("PRAGMA journal_mode=WAL"); err != nil {
+		_ = db.Close()
+		_ = lock.Unlock()
 		return nil, fmt.Errorf("enable WAL: %w", err)
 	}
-	if _, err := db.Exec("PRAGMA synchronous=NORMAL"); err != nil {
-		return nil, fmt.Errorf("set synchronous: %w", err)
-	}
-	if _, err := db.Exec("PRAGMA busy_timeout=5000"); err != nil {
-		return nil, fmt.Errorf("set busy timeout: %w", err)
-	}
-	if _, err := db.Exec("PRAGMA foreign_keys=ON"); err != nil {
-		return nil, fmt.Errorf("enable foreign keys: %w", err)
+
+	pending, err := migrate.Pending(db.DB)
+	if err != nil {
+		_ = db.Close()
+		_ = lock.Unlock()
+		return nil, fmt.Errorf("check pending migrations: %w", err)
 	}
 
-	// Snapshot DB before migrations so we can restore on failure.
-	snapshotPath := path + ".pre-migrate"
-	if err := snapshotDB(path, snapshotPath); err != nil {
-		return nil, fmt.Errorf("snapshot db: %w", err)
-	}
+	if pending {
+		snapshotPath := path + ".pre-migrate"
+		if err := snapshotDB(db.DB, snapshotPath); err != nil {
+			_ = db.Close()
+			_ = lock.Unlock()
+			return nil, fmt.Errorf("snapshot db: %w", err)
+		}
 
-	// Run goose migrations
-	if err := migrate.Up(db.DB); err != nil {
-		restoreDB(path, snapshotPath)
-		return nil, fmt.Errorf("run migrations: %w", err)
-	}
+		if err := migrate.Up(db.DB); err != nil {
+			_ = db.Close()
+			if rerr := restoreDB(path, snapshotPath, lock); rerr != nil {
+				return nil, fmt.Errorf("run migrations: %w (restore failed: %v)", err, rerr)
+			}
+			return nil, fmt.Errorf("run migrations: %w", err)
+		}
 
-	// Migrations succeeded — clean up snapshot.
-	os.Remove(snapshotPath)
+		_ = os.Remove(snapshotPath)
+	}
 
 	// Backfill slugs for lessons and learning records.
 	// All operations are idempotent — safe to re-run on restart.
@@ -177,24 +193,18 @@ func OpenRaw(path string) (*sql.DB, error) {
 	// the lock) while the verb runs; process exit releases the rest.
 	rawLocks = append(rawLocks, lock)
 
-	db, err := sql.Open("sqlite", path)
+	db, err := sql.Open("sqlite", dsn(path))
 	if err != nil {
+		_ = lock.Unlock()
 		return nil, fmt.Errorf("open db: %w", err)
 	}
 
 	db.SetMaxOpenConns(maxOpenConns)
 
 	if _, err := db.Exec("PRAGMA journal_mode=WAL"); err != nil {
+		_ = db.Close()
+		_ = lock.Unlock()
 		return nil, fmt.Errorf("enable WAL: %w", err)
-	}
-	if _, err := db.Exec("PRAGMA synchronous=NORMAL"); err != nil {
-		return nil, fmt.Errorf("set synchronous: %w", err)
-	}
-	if _, err := db.Exec("PRAGMA busy_timeout=5000"); err != nil {
-		return nil, fmt.Errorf("set busy timeout: %w", err)
-	}
-	if _, err := db.Exec("PRAGMA foreign_keys=ON"); err != nil {
-		return nil, fmt.Errorf("enable foreign keys: %w", err)
 	}
 
 	return db, nil

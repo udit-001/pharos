@@ -3,38 +3,41 @@ package db
 import (
 	"database/sql"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
 
+	"github.com/gofrs/flock"
 	"github.com/udit-001/pharos/internal/extract"
 )
 
-// snapshotDB copies the SQLite database file to backupPath.
-// Safe under WAL mode — provides a consistent point-in-time copy.
-func snapshotDB(path, backupPath string) error {
-	os.Remove(backupPath)
-	src, err := os.Open(path)
-	if err != nil {
+func snapshotDB(db *sql.DB, backupPath string) error {
+	if err := os.Remove(backupPath); err != nil && !os.IsNotExist(err) {
 		return err
 	}
-	defer src.Close()
-	dst, err := os.Create(backupPath)
-	if err != nil {
-		return err
-	}
-	defer dst.Close()
-	_, err = io.Copy(dst, src)
+	_, err := db.Exec(`VACUUM INTO ?`, backupPath)
 	return err
 }
 
-// restoreDB replaces the database with the backup. Called on migration failure.
-func restoreDB(path, backupPath string) {
-	os.Remove(path)
-	os.Rename(backupPath, path)
+func restoreDB(path, backupPath string, shared *flock.Flock) error {
+	_ = shared.Unlock()
+	excl, err := acquireDBLock(path, true)
+	if err != nil {
+		return fmt.Errorf("acquire exclusive lock: %w", err)
+	}
+	defer excl.Unlock()
+
+	for _, p := range []string{path, path + "-wal", path + "-shm"} {
+		if err := os.Remove(p); err != nil && !os.IsNotExist(err) {
+			return fmt.Errorf("remove %s: %w", p, err)
+		}
+	}
+	if err := os.Rename(backupPath, path); err != nil {
+		return fmt.Errorf("restore snapshot: %w", err)
+	}
+	return nil
 }
 
 // backfillSlugs assigns slugs to lessons and learning_records, rewrites
