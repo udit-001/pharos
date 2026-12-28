@@ -208,27 +208,40 @@ func Open(path string) (*Store, error) {
 	return &Store{db: sqlx.NewDb(h.db, "sqlite"), lock: h.lock}, nil
 }
 
-// OpenRaw opens a raw *sql.DB without migrations or sqlx wrapping while
-// holding the shared lock. Used by read-only migrate commands.
-func OpenRaw(path string) (*sql.DB, error) {
+// RawDB is a raw database handle together with the advisory lock it holds.
+// Close releases both the connection pool and the lock.
+type RawDB struct {
+	DB   *sql.DB
+	lock *flock.Flock
+}
+
+func (r *RawDB) Close() error {
+	err := r.DB.Close()
+	if r.lock != nil {
+		_ = r.lock.Unlock()
+		r.lock = nil
+	}
+	return err
+}
+
+// OpenRaw opens a RawDB without migrations or sqlx wrapping while holding
+// the shared lock. Used by read-only migrate commands.
+func OpenRaw(path string) (*RawDB, error) {
 	return openRaw(path, modeShared)
 }
 
-// OpenForMigration opens a raw *sql.DB while holding the exclusive lock, so
+// OpenForMigration opens a RawDB while holding the exclusive lock, so
 // schema-changing migrate commands refuse while the dashboard is running.
-func OpenForMigration(path string) (*sql.DB, error) {
+func OpenForMigration(path string) (*RawDB, error) {
 	return openRaw(path, modeExclusive)
 }
 
-func openRaw(path string, mode lockMode) (*sql.DB, error) {
+func openRaw(path string, mode lockMode) (*RawDB, error) {
 	h, err := openHandle(path, mode)
 	if err != nil {
 		return nil, err
 	}
-	// Callers get a bare *sql.DB with no Close hook for the lock; park the
-	// lock so a GC finalizer cannot drop it mid-verb. Process exit releases it.
-	rawLocks = append(rawLocks, h.lock)
-	return h.db, nil
+	return &RawDB{DB: h.db, lock: h.lock}, nil
 }
 
 func (s *Store) Close() error {
@@ -239,12 +252,6 @@ func (s *Store) Close() error {
 	}()
 	return s.db.Close()
 }
-
-// rawLocks keeps raw-handle locks referenced for the life of the process.
-// os.File-based locks are released when the fd is finalized, so a dropped
-// reference would silently release the lock mid-verb. Migrate verbs are
-// one-shot CLI processes; the kernel reclaims everything at exit.
-var rawLocks []*flock.Flock
 
 // Recreate deletes the database files and creates a fresh migrated database.
 // It takes the exclusive lock so it refuses while any process — server or CLI

@@ -44,7 +44,7 @@ var migrateUpCmd = &cobra.Command{
 		}
 		defer rawDB.Close()
 
-		if err := migrateutil.Up(rawDB); err != nil {
+		if err := migrateutil.Up(rawDB.DB); err != nil {
 			return fmt.Errorf("migrate up: %w", err)
 		}
 
@@ -66,7 +66,7 @@ var migrateDownCmd = &cobra.Command{
 		}
 		defer rawDB.Close()
 
-		if err := migrateutil.Down(rawDB); err != nil {
+		if err := migrateutil.Down(rawDB.DB); err != nil {
 			return fmt.Errorf("migrate down: %w", err)
 		}
 
@@ -93,7 +93,7 @@ var migrateUpToCmd = &cobra.Command{
 		}
 		defer rawDB.Close()
 
-		if err := migrateutil.UpTo(rawDB, version); err != nil {
+		if err := migrateutil.UpTo(rawDB.DB, version); err != nil {
 			return fmt.Errorf("migrate up-to %d: %w", version, err)
 		}
 
@@ -120,7 +120,7 @@ var migrateDownToCmd = &cobra.Command{
 		}
 		defer rawDB.Close()
 
-		if err := migrateutil.DownTo(rawDB, version); err != nil {
+		if err := migrateutil.DownTo(rawDB.DB, version); err != nil {
 			return fmt.Errorf("migrate down-to %d: %w", version, err)
 		}
 
@@ -142,7 +142,7 @@ var migrateStatusCmd = &cobra.Command{
 		}
 		defer rawDB.Close()
 
-		statuses, err := migrateutil.Status(rawDB)
+		statuses, err := migrateutil.Status(rawDB.DB)
 		if err != nil {
 			return fmt.Errorf("get migration status: %w", err)
 		}

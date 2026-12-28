@@ -128,23 +128,13 @@ func TestOpenForMigrationRefusesWhileDatabaseOpen(t *testing.T) {
 	}
 }
 
-func TestOpenRawHoldsSharedLockForProcessLifetime(t *testing.T) {
-	// Windows cannot delete the open lock file, so cleanup is best-effort.
-	dir, err := os.MkdirTemp("", "pharos-rawlock-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
-	path := filepath.Join(dir, "pharos.db")
+func TestOpenRawHoldsSharedLockUntilClose(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "pharos.db")
 	raw, err := OpenRaw(path)
 	if err != nil {
 		t.Fatalf("open raw: %v", err)
 	}
-	defer raw.Close()
 
-	// OpenRaw's lock is released at process exit, not on raw.Close — a
-	// second raw handle must still see the lock held (the registry keeps
-	// the handle alive against GC finalization).
 	exclusive := openLock(t, path)
 	locked, err := exclusive.TryLock()
 	if err != nil {
@@ -158,4 +148,12 @@ func TestOpenRawHoldsSharedLockForProcessLifetime(t *testing.T) {
 	if err := raw.Close(); err != nil {
 		t.Fatalf("close raw: %v", err)
 	}
+	locked, err = exclusive.TryLock()
+	if err != nil {
+		t.Fatalf("trylock after close: %v", err)
+	}
+	if !locked {
+		t.Fatal("exclusive lock refused after raw handle closed — lock leaked")
+	}
+	_ = exclusive.Unlock()
 }
