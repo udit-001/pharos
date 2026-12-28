@@ -161,8 +161,14 @@ func (h *dbHandle) lockAs(mode lockMode) error {
 
 // dsn adds the per-connection pragmas to the SQLite connection string; a
 // PRAGMA run via Exec only applies to the one pooled connection that ran it.
+//
+// _txlock=immediate makes Begin acquire the write lock up front, so
+// busy_timeout applies while waiting for another writer. A deferred
+// transaction that reads first and writes later fails immediately with
+// SQLITE_BUSY instead of waiting.
 func dsn(path string) string {
 	q := url.Values{}
+	q.Add("_txlock", "immediate")
 	q.Add("_pragma", "busy_timeout(5000)")
 	q.Add("_pragma", "foreign_keys(1)")
 	q.Add("_pragma", "synchronous(NORMAL)")
