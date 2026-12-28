@@ -28,7 +28,7 @@ Examples:
 		ws := wsStore.Workspace()
 
 		// TODO: start dashboard if needed (PID file logic)
-		url := "http://127.0.0.1:9090" + urls.Quiz(ws.Name, slug)
+		url := urls.Origin(configPort()) + urls.Quiz(ws.Name, slug)
 
 		if jsonEnabled(cmd) {
 			printJSON(map[string]string{"url": url})

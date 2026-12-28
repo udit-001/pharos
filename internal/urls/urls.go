@@ -14,6 +14,11 @@ func PathEscape(s string) string {
 	return url.PathEscape(s)
 }
 
+// Origin returns the dashboard origin: http://127.0.0.1:{port}.
+func Origin(port int) string {
+	return fmt.Sprintf("http://127.0.0.1:%d", port)
+}
+
 // Workspace returns the workspace page URL: /workspace/{name}.
 func Workspace(name string) string {
 	return fmt.Sprintf("/workspace/%s", PathEscape(name))

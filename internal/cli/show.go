@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/spf13/cobra"
+	"github.com/udit-001/pharos/internal/urls"
 )
 
 type showSpec struct {
@@ -21,7 +22,7 @@ func runShow(cmd *cobra.Command, spec showSpec) error {
 	}
 	ws := wsStore.Workspace()
 
-	url := "http://127.0.0.1:9090" + spec.urlPath(ws.Name)
+	url := urls.Origin(configPort()) + spec.urlPath(ws.Name)
 
 	if jsonEnabled(cmd) {
 		printJSON(map[string]string{"url": url})

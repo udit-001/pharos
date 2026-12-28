@@ -28,6 +28,15 @@ func TestPathEscape(t *testing.T) {
 	}
 }
 
+func TestOrigin(t *testing.T) {
+	if got, want := Origin(9090), "http://127.0.0.1:9090"; got != want {
+		t.Errorf("Origin(9090) = %q, want %q", got, want)
+	}
+	if got, want := Origin(9123), "http://127.0.0.1:9123"; got != want {
+		t.Errorf("Origin(9123) = %q, want %q", got, want)
+	}
+}
+
 func TestBuilders(t *testing.T) {
 	tests := []struct {
 		name string

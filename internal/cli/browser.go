@@ -1,10 +1,10 @@
 package cli
 
 import (
-	"fmt"
 	"os/exec"
 
 	"github.com/udit-001/pharos/internal/server"
+	"github.com/udit-001/pharos/internal/urls"
 )
 
 // Browser ladder for `pharos setup` (LEARN-170, LEARN-166 #281):
@@ -40,11 +40,11 @@ type browserResult struct {
 }
 
 func setupURL(port int) string {
-	return fmt.Sprintf("http://127.0.0.1:%d/setup", port)
+	return urls.Origin(port) + "/setup"
 }
 
 func dashboardURLFor(port int) string {
-	return fmt.Sprintf("http://127.0.0.1:%d/", port)
+	return urls.Origin(port) + "/"
 }
 
 // msedgeLaunch is the Windows tier-1 launch vector (LEARN-170 Q4 decision
