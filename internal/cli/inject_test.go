@@ -61,6 +61,11 @@ func runWithStore(t *testing.T, args []string, store *db.Store) string {
 	return captureStdout(t, func() error { return root.ExecuteContext(ctx) })
 }
 
+var (
+	defaultRootPreRunE  = rootCmd.PersistentPreRunE
+	defaultRootPostRunE = rootCmd.PersistentPostRunE
+)
+
 // newRootForTest returns a fresh rootCmd instance. Because the package uses
 // init()-registered globals, we reuse the package-level rootCmd but reset its
 // args/output per call.
@@ -70,6 +75,8 @@ func newRootForTest() *cobra.Command {
 	rootCmd.SetOut(nil)
 	rootCmd.SetErr(nil)
 	rootCmd.SetContext(context.Background())
+	rootCmd.PersistentPreRunE = defaultRootPreRunE
+	rootCmd.PersistentPostRunE = defaultRootPostRunE
 	// Resettle the persistent --json flag to its default so an earlier test
 	// passing --json doesn't leak into this one (flags persist across Executes
 	// on the shared rootCmd).

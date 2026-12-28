@@ -2,6 +2,7 @@ package db
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -81,7 +82,13 @@ func TestOpenRefusesWhileDestructiveOpHoldsExclusive(t *testing.T) {
 }
 
 func TestOpenRawHoldsSharedLockForProcessLifetime(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "pharos.db")
+	// Windows cannot delete the open lock file, so cleanup is best-effort.
+	dir, err := os.MkdirTemp("", "pharos-rawlock-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	path := filepath.Join(dir, "pharos.db")
 	raw, err := OpenRaw(path)
 	if err != nil {
 		t.Fatalf("open raw: %v", err)

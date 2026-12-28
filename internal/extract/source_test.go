@@ -141,8 +141,10 @@ func TestFromFilePDF(t *testing.T) {
 // TestPDFPopplerFallback exercises the optional pdftotext fallback path when
 // poppler is installed; skipped otherwise (fallback stays truly optional).
 func TestPDFPopplerFallback(t *testing.T) {
-	if _, err := exec.LookPath("pdftotext"); err != nil {
-		t.Skip("pdftotext not on PATH — fallback untestable here")
+	for _, tool := range []string{"pdftotext", "pdfinfo"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skipf("%s not on PATH — poppler fallback untestable here", tool)
+		}
 	}
 	out, err := pdftotextText(filepath.Join("testdata", "sample.pdf"))
 	if err != nil {

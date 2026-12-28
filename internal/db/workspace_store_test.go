@@ -1889,8 +1889,8 @@ func TestQuestionStimulus(t *testing.T) {
 	if q.Filename != wantFile {
 		t.Errorf("filename = %q, want %q", q.Filename, wantFile)
 	}
-	if q.Path != "questions/"+wantFile {
-		t.Errorf("path = %q, want questions/%s", q.Path, wantFile)
+	if want := filepath.Join("questions", wantFile); q.Path != want {
+		t.Errorf("path = %q, want %s", q.Path, want)
 	}
 	// Scan round-trips the new columns.
 	got, err := ws.GetQuestionBySlug(q.Slug)

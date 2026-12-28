@@ -80,9 +80,11 @@ func TestAcquireServerLockSucceedsWhenHeld(t *testing.T) {
 		t.Fatal("second acquisition while held must fail")
 	}
 	release()
-	if _, err := acquireServerLock(); err != nil {
+	releaseAgain, err := acquireServerLock()
+	if err != nil {
 		t.Fatalf("lock must be free after release: %v", err)
 	}
+	releaseAgain()
 }
 
 // TestStartServerLockLifetime pins the lock to the serve lifecycle: held

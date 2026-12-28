@@ -3,6 +3,7 @@ package autostart
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -148,8 +149,17 @@ func TestSplitQuotedHandlesEscapedQuotes(t *testing.T) {
 func newManager(t *testing.T, port int) (*Manager, string) {
 	t.Helper()
 	dir := t.TempDir()
+	exe := "/usr/bin/pharos"
 	entry := filepath.Join(dir, "pharos.desktop")
-	m, err := New(Options{Exe: "/usr/bin/pharos", Port: port, EntryPath: entry})
+	if runtime.GOOS == "windows" {
+		// Windows shortcuts are .lnk files and WScript.Shell needs the target to exist.
+		exe = filepath.Join(dir, "pharos.exe")
+		if err := os.WriteFile(exe, []byte("stub"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		entry = filepath.Join(dir, "pharos.lnk")
+	}
+	m, err := New(Options{Exe: exe, Port: port, EntryPath: entry})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -203,7 +213,7 @@ func TestStatusStalePort(t *testing.T) {
 	if _, err := m.Enable(); err != nil {
 		t.Fatalf("Enable: %v", err)
 	}
-	stale, _ := New(Options{Exe: "/usr/bin/pharos", Port: 9091, EntryPath: m.entryPath})
+	stale, _ := New(Options{Exe: m.exe, Port: 9091, EntryPath: m.entryPath})
 	r := stale.Status()
 	if !r.Enabled || r.Status != StatusStalePort || r.Port != 9090 {
 		t.Fatalf("Status = %+v, want enabled (stale port) with embedded 9090", r)
