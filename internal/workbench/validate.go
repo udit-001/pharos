@@ -76,8 +76,6 @@ func ValidateEvent(ev WorkbenchEvent) error {
 	return nil
 }
 
-// validateQueryPayload checks that a query event has sql + ok, and that
-// the optional mode (run|check) is one of the two.
 func validateQueryPayload(id string, p map[string]json.RawMessage) error {
 	if p == nil {
 		return fmt.Errorf("event %q (query): payload is required", id)
@@ -102,7 +100,6 @@ func validateQueryPayload(id string, p map[string]json.RawMessage) error {
 		}
 	}
 
-	// Optional: Run vs Check answer (sql-workbench v-next).
 	if raw, present := p["mode"]; present {
 		var mode string
 		if err := json.Unmarshal(raw, &mode); err != nil {
@@ -145,9 +142,6 @@ func validateDatasetEventPayload(id string, p map[string]json.RawMessage) error 
 	return nil
 }
 
-// validateStepPayload checks that a step event carries its verdict:
-// outcome must be "pass" or "miss", and the optional queryId must be a
-// non-empty string (the paired query event's id).
 func validateStepPayload(id string, p map[string]json.RawMessage) error {
 	if p == nil {
 		return fmt.Errorf("event %q (step): payload is required", id)

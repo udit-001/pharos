@@ -15,17 +15,6 @@ import (
 
 // ─── Exec channel (LEARN-237): run SQL in a live bench tab ──────────
 //
-// `pharos workbench exec` sends a run/check/setProblem/reset command to
-// a lesson page's bench through the dashboard server and prints the
-// reply: the engine Outcome verbatim plus the step verdict when a
-// problem is loaded. Both run and check grade through the bench's
-// Check answer, which runs against a throwaway copy of the original
-// seed data — exec never reads or touches the learner's working state.
-// `workbench verify` composes the verify protocol from that channel
-// (setProblem → check → restore the previous problem), so agent-authored
-// problems get a mechanical PASS/FAIL against their own `test` without
-// resetting the tab.
-//
 // The exec endpoint is token-gated (config.WorkbenchTokenPath): the CLI
 // reads the same 0600 token file the server generated. A random local
 // page cannot execute SQL in the user's bench or forge verdicts.
@@ -36,10 +25,22 @@ type workbenchExecBody struct {
 	TimeoutSec int                    `json:"timeoutSec,omitempty"`
 }
 
+type workbenchReply struct {
+	Outcome  json.RawMessage   `json:"outcome"`
+	Verdict  *workbenchVerdict `json:"verdict"`
+	Previous json.RawMessage   `json:"previous"`
+	Error    string            `json:"error"`
+}
+
+type workbenchVerdict struct {
+	Outcome string `json:"outcome"`
+	Detail  string `json:"detail"`
+}
+
 // postWorkbenchCommand sends one command to the exec endpoint and
 // returns the parsed reply. Verbatim contract: the reply's outcome,
 // verdict, and error pass through untouched.
-func postWorkbenchCommand(workspace, namespace string, command map[string]interface{}, timeoutSec int) (map[string]interface{}, error) {
+func postWorkbenchCommand(workspace, namespace string, command map[string]interface{}, timeoutSec int) (*workbenchReply, error) {
 	port, ok := runningServerPort()
 	if !ok {
 		return nil, fmt.Errorf("no dashboard server running. Start it with: pharos start")
@@ -72,15 +73,15 @@ func postWorkbenchCommand(workspace, namespace string, command map[string]interf
 		return nil, fmt.Errorf("failed to reach dashboard: %v", err)
 	}
 	defer resp.Body.Close()
-	var parsed map[string]interface{}
+	var parsed workbenchReply
 	if err := json.NewDecoder(resp.Body).Decode(&parsed); err != nil {
 		return nil, fmt.Errorf("dashboard reply was not JSON (status %d)", resp.StatusCode)
 	}
 	// Error bodies are {"error": "..."}; success bodies are the bench reply.
-	if errStr, isErr := parsed["error"].(string); isErr {
-		return nil, fmt.Errorf("%s", errStr)
+	if parsed.Error != "" {
+		return nil, fmt.Errorf("%s", parsed.Error)
 	}
-	return parsed, nil
+	return &parsed, nil
 }
 
 // workspacePathEscape mirrors the relay's encodeURIComponent for the
@@ -152,26 +153,23 @@ Examples:
 // printWorkbenchReply renders one exec reply for an agent (or human):
 // PASS/FAIL first, then the verbatim detail. One line per fact, never
 // truncated — the agent parses this output.
-func printWorkbenchReply(reply map[string]interface{}) error {
-	outcome, _ := reply["outcome"].(map[string]interface{})
-	if outcome == nil {
+func printWorkbenchReply(reply *workbenchReply) error {
+	if len(reply.Outcome) == 0 || string(reply.Outcome) == "null" {
 		return fmt.Errorf("reply carried no outcome")
 	}
-	if verdict, hasVerdict := reply["verdict"].(map[string]interface{}); hasVerdict {
-		if verdict["outcome"] == "pass" {
+	if reply.Verdict != nil {
+		if reply.Verdict.Outcome == "pass" {
 			fmt.Println("  PASS — attempt matched the problem's test")
 		} else {
 			fmt.Println("  FAIL — attempt missed the problem's test")
-			if detail, ok := verdict["detail"].(string); ok && detail != "" {
-				fmt.Println("  " + detail)
+			if reply.Verdict.Detail != "" {
+				fmt.Println("  " + reply.Verdict.Detail)
 			}
 		}
 	} else {
 		fmt.Println("  Ran (no problem loaded — no verdict)")
 	}
-	// The verbatim outcome underneath the verdict line.
-	outcomeJSON, _ := json.Marshal(outcome)
-	fmt.Printf("  outcome: %s\n", outcomeJSON)
+	fmt.Printf("  outcome: %s\n", reply.Outcome)
 	return nil
 }
 
@@ -235,14 +233,13 @@ Examples:
 		}
 		ws := wsStore.Workspace().Name
 
-		// 1. Load the problem onto the slot, remembering the learner's own.
 		prevReply, err := postWorkbenchCommand(ws, namespace, map[string]interface{}{
 			"op": "setProblem", "problem": problemObj,
 		}, timeout)
 		if err != nil {
 			return fmt.Errorf("verify: %v", err)
 		}
-		previous := prevReply["previous"] // nil when no problem was loaded
+		previous := prevReply.Previous
 		restore := func() {
 			if _, err := postWorkbenchCommand(ws, namespace, map[string]interface{}{
 				"op": "setProblem", "problem": previous,
@@ -251,7 +248,6 @@ Examples:
 			}
 		}
 
-		// 2. Check the reference solution against the problem's test.
 		reply, err := postWorkbenchCommand(ws, namespace, map[string]interface{}{
 			"op": "check", "sql": string(reference), "actor": "agent",
 		}, timeout)
@@ -259,10 +255,7 @@ Examples:
 		if err != nil {
 			return fmt.Errorf("verify: %v", err)
 		}
-		pass := false
-		if verdict, ok := reply["verdict"].(map[string]interface{}); ok {
-			pass = verdict["outcome"] == "pass"
-		}
+		pass := reply.Verdict != nil && reply.Verdict.Outcome == "pass"
 		_ = printWorkbenchReply(reply)
 
 		if !pass {

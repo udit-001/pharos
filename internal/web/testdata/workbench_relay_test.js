@@ -1,10 +1,5 @@
 'use strict';
 
-// Browser-free test for internal/web/pharos-workbench.js, run under node by
-// workbench_relay_test.go. Stubs the browser globals the relay touches, loads
-// the real relay source, then drives its two seams:
-//   - workbench-event -> toWire() -> ingest batch (field passthrough)
-//   - SSE workbench-command -> exec channel -> reply POST (ops + queue + previous)
 const fs = require('fs');
 const assert = require('assert');
 
@@ -101,7 +96,6 @@ global.fetch = (url, opts) => {
 
 eval(src);
 
-// ── Journal relay: toWire() field passthrough ───────────────────────
 let seq = 0;
 const base = () => ({ id: 'ev-' + ++seq, ts: 1700000000000 + seq, fixture: 'movies' });
 const dispatch = (detail) => listeners['workbench-event']({ detail, currentTarget: el });
@@ -109,7 +103,7 @@ const dispatch = (detail) => listeners['workbench-event']({ detail, currentTarge
 dispatch({ ...base(), type: 'query', sql: 'SELECT 1', ok: true, mode: 'check', actor: 'learner' });
 dispatch({ ...base(), type: 'query', sql: 'SELECT 2', ok: true, mode: 'run' });
 dispatch({ ...base(), type: 'query', sql: 'SELECT 3', ok: true });
-dispatch({ ...base(), type: 'query', sql: 'SELECT 4', ok: true, mode: 'bogus' }); // dropped
+dispatch({ ...base(), type: 'query', sql: 'SELECT 4', ok: true, mode: 'bogus' });
 dispatch({
   ...base(),
   type: 'step',
@@ -119,13 +113,12 @@ dispatch({
   actor: 'learner',
   queryId: 'query-1',
 });
-dispatch({ ...base(), type: 'step', outcome: 'miss', queryId: 42 }); // non-string ignored
+dispatch({ ...base(), type: 'step', outcome: 'miss', queryId: 42 });
 dispatch({ ...base(), type: 'step', outcome: 'miss' });
 
 document.visibilityState = 'hidden';
 listeners['doc:visibilitychange']();
 
-// ── Exec channel: setProblem previous + check op + queue advance ────
 const sendCommand = (cmd) =>
   eventSource.onmessage({ data: JSON.stringify({ type: 'workbench-command', data: cmd }) });
 

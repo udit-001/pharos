@@ -53,7 +53,6 @@ func TestWorkbenchExec_AcceptsCheckOp(t *testing.T) {
 	rec := httptestExec(env, t, "/api/workspaces/name/alpha/workbench-exec",
 		`{"namespace":"lesson-1","command":{"id":"c1","op":"check","sql":"SELECT 1"}}`,
 		"test-token-0123456789abcdef0123456789abcdef")
-	// Op accepted; parked on the missing live tab rather than rejected.
 	if rec.Code != 409 {
 		t.Fatalf("status = %d, want 409 (no subscriber); body: %s", rec.Code, rec.Body.String())
 	}

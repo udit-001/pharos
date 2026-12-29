@@ -6,9 +6,6 @@ import (
 	"testing"
 )
 
-// TestWorkbenchRelay runs the browser-free node harness against the real
-// pharos-workbench.js, covering toWire() field passthrough and the exec
-// channel's op handling. Skipped when node is not installed.
 func TestWorkbenchRelay(t *testing.T) {
 	node, err := exec.LookPath("node")
 	if err != nil {

@@ -199,8 +199,6 @@ func TestValidateEvent_MissingTimestamp(t *testing.T) {
 	}
 }
 
-// ─── Step events ────────────────────────────────────────────────────
-
 func TestValidateEvent_StepValid(t *testing.T) {
 	for _, outcome := range []string{"pass", "miss"} {
 		payload, _ := json.Marshal(map[string]interface{}{

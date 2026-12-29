@@ -15,9 +15,6 @@ import (
 	"github.com/udit-001/pharos/internal/testenv"
 )
 
-// fakeWorkbenchDashboard stands in for the running dashboard: it serves
-// /healthz and the workbench-exec route on an ephemeral loopback port, writes
-// the pidfile and token the exec CLI reads, and records every command.
 func fakeWorkbenchDashboard(t *testing.T, reply func(cmd map[string]interface{}) (int, map[string]interface{})) (commands func() []map[string]interface{}, tokenHeader func() string, shutdown func()) {
 	t.Helper()
 	const token = "test-token-0123456789abcdef0123456789abcdef"
@@ -118,7 +115,6 @@ func TestWorkbenchExec_CheckFlag(t *testing.T) {
 		t.Error("exec request carried no token header")
 	}
 
-	// Default exec (no --check) still sends the run op.
 	runWithStore(t, []string{
 		"workbench", "exec", "--namespace", "lesson-1",
 		"--sql", "SELECT 2", "--timeout", "5",

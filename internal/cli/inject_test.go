@@ -133,22 +133,11 @@ func newRootForTest() *cobra.Command {
 		_ = fl.Value.Set(strconv.Itoa(defaultPort))
 		fl.Changed = false
 	}
-	// workbench log filters leak the same way: a test filtering by --type
-	// would hide events from the next test's unfiltered log.
 	for _, f := range []string{"type", "namespace", "actor"} {
 		_ = workbenchLogCmd.Flags().Set(f, "")
-		if fl := workbenchLogCmd.Flags().Lookup(f); fl != nil {
-			fl.Changed = false
-		}
 	}
 	_ = workbenchLogCmd.Flags().Set("limit", "200")
-	if fl := workbenchLogCmd.Flags().Lookup("limit"); fl != nil {
-		fl.Changed = false
-	}
 	_ = workbenchExecCmd.Flags().Set("check", "false")
-	if fl := workbenchExecCmd.Flags().Lookup("check"); fl != nil {
-		fl.Changed = false
-	}
 	return rootCmd
 }
 

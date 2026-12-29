@@ -59,7 +59,6 @@
         wire = { sql: ev.sql, ok: !!ev.ok, dataset: ds };
         // Actor attribution (LEARN-236/237): who ran — learner or agent.
         if (ev.actor === 'learner' || ev.actor === 'agent') wire.actor = ev.actor;
-        // Run vs Check answer (v-next): optional mode on the query event.
         if (ev.mode === 'run' || ev.mode === 'check') wire.mode = ev.mode;
         if (ev.ok) {
           if (typeof ev.rows === 'number') wire.rows = ev.rows;
@@ -193,8 +192,6 @@
   // bench element and posts replies. Rules (bench-kit/commands.ts):
   // commands serialize (the human's in-flight run is never preempted);
   // replies carry the outcome verbatim; failures are replies, not throws.
-  // Ops: run | check | setProblem | reset. Both run and check grade a
-  // loaded problem through Check; check is the explicit spelling.
   // Token: cfg.workbenchToken (injected by the server) gates replies —
   // a forged reply would be a forged verdict.
 
@@ -230,7 +227,7 @@
           },
           body: JSON.stringify({ id: cmd.id, reply: Object.assign({ id: cmd.id }, reply) }),
         }).catch(function () {});
-        resolve(); // hand the queue its turn — a finished command must not block the next
+        resolve();
       };
 
       if (!cmd || !cmd.id || !cmd.op) { done({ ok: false, error: 'malformed command' }); return; }
@@ -256,8 +253,6 @@
               .catch(function (err) { done({ ok: false, op: cmd.op, error: String(err && err.message || err) }); });
           }
         } else if (cmd.op === 'setProblem') {
-          // Reply carries the previously loaded problem so `verify` can
-          // restore the learner's slot after it checks a candidate.
           var previous = el.loadedProblem;
           el.setProblem(cmd.problem || null);
           done({ ok: true, op: 'setProblem', previous: previous === undefined ? null : previous });
