@@ -93,11 +93,15 @@ pharos workbench exec --namespace lesson-1 \
 
 pharos workbench verify ./revenue-top5.json --sql ./reference.sql \
     --namespace lesson-1
-#   composes: setProblem → check reference
+#   composes: setProblem → check reference → restore previous problem
 ```
 
 `verify` fails (exit 1) when the reference solution misses the
-problem's own `test` — the hallucination guard, mechanical. It never
+problem's own `test` — the hallucination guard, mechanical. It loads
+the candidate problem, checks the reference, then restores the
+problem that was loaded before, so the learner's slot survives. Editor
+text returns to the restored problem's starter — unsaved SQL is not
+kept — so verify on a draft page when one is available. It never
 resets: Check runs on a throwaway copy, and a reset would wipe the
 learner's own work.
 
@@ -114,13 +118,16 @@ two commands:
 ```
 setProblem(problem) → check(reference.sql) → expect pass
                     → check(wrong)         → expect miss
+                    → restore the previous problem
 ```
 
 Done when: the reference solution passes against the problem's `test`,
 a deliberately-wrong query misses, and the journal shows both attempts
-(`workbench log --namespace <lesson> --type step` — agent-attributed).
+(`workbench log --namespace <lesson> --type step --actor agent`).
+`workbench verify` does the load, reference check, and restore itself.
 Send no reset: Check leaves the learner's copy untouched, while reset
-wipes it.
+wipes it. Both probes journal `actor: agent`, so they never inflate the
+learner's miss history.
 
 ## Problem slots (graded practice, LEARN-236)
 
@@ -194,17 +201,20 @@ Then the learner ships.
 
 A `step` event is one Check answer — the learner's or the agent's. It
 journals next to its `query` event with `title`, `concept`, `outcome`
-(pass|miss), and `actor`. Run never writes a step, so the step log is
-exactly the graded attempts:
+(pass|miss), `actor`, and `queryId` (the paired query event's id). Run
+never writes a step, so the step log is exactly the graded attempts.
+Read only the learner's attempts:
 
 ```
-pharos workbench log --namespace lesson-3 --type step
+pharos workbench log --namespace lesson-3 --type step --actor learner
 ```
 
 Read them like journal events: scaffold into the miss
 ([journal interpretation](#journal-interpretation)). A concept the
 learner repeatedly misses on gets **promoted** to a tracked question —
-same rule as an inline check they keep failing.
+same rule as an inline check they keep failing. Count only
+`actor: learner` misses: agent steps are author verification runs, not
+learner evidence.
 
 ## Drill-block template
 
@@ -243,10 +253,12 @@ pharos workbench log --namespace lesson-1 --type query --limit 50
 pharos workbench log --json   # machine-readable, all namespaces merged
 ```
 
-Event types: `query` (any Run or Check: sql + ok), `step` (a Check
-attempt: title, concept, outcome, actor), `error`, `info`, `dataset`. A
-`query` with `ok: false` carries the learner's `error` message — fresh
-misses are the gap between what they practiced and what they need.
+Event types: `query` (any Run or Check: sql + ok, optional mode
+run|check), `step` (a Check attempt: title, concept, outcome, actor,
+optional queryId), `error`, `info`, `dataset`. A `query` with `ok: false`
+carries the learner's `error` message — fresh misses are the gap between
+what they practiced and what they need. Filter by who acted with
+`--actor learner` or `--actor agent`.
 
 **Before scaffolding the next lesson:** read the journal, note which queries
 succeeded and which failed, and scaffold forward into the gap — never repeat

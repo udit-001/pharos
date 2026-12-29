@@ -266,6 +266,68 @@ func TestValidateEvent_StepRequiresPayload(t *testing.T) {
 	}
 }
 
+func TestValidateEvent_QueryModeValid(t *testing.T) {
+	for _, mode := range []string{"run", "check"} {
+		payload, _ := json.Marshal(map[string]interface{}{
+			"sql":  "SELECT 1",
+			"ok":   true,
+			"mode": mode,
+		})
+		ev := WorkbenchEvent{ID: "ev-1", Type: "query", Ts: "2026-01-01T00:00:00Z", Payload: payload}
+		if err := ValidateEvent(ev); err != nil {
+			t.Errorf("mode %q: unexpected error: %v", mode, err)
+		}
+	}
+}
+
+func TestValidateEvent_QueryModeInvalid(t *testing.T) {
+	for _, mode := range []interface{}{"bogus", "", 42, true} {
+		payload, _ := json.Marshal(map[string]interface{}{
+			"sql":  "SELECT 1",
+			"ok":   true,
+			"mode": mode,
+		})
+		ev := WorkbenchEvent{ID: "ev-1", Type: "query", Ts: "2026-01-01T00:00:00Z", Payload: payload}
+		err := ValidateEvent(ev)
+		if err == nil {
+			t.Errorf("mode %v: expected error", mode)
+			continue
+		}
+		if !strings.Contains(err.Error(), `"mode"`) {
+			t.Errorf("mode %v: error should mention field \"mode\", got: %v", mode, err)
+		}
+	}
+}
+
+func TestValidateEvent_StepQueryIDValid(t *testing.T) {
+	payload, _ := json.Marshal(map[string]interface{}{
+		"outcome": "pass",
+		"queryId": "query-1",
+	})
+	ev := WorkbenchEvent{ID: "ev-1", Type: "step", Ts: "2026-01-01T00:00:00Z", Payload: payload}
+	if err := ValidateEvent(ev); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+func TestValidateEvent_StepQueryIDInvalid(t *testing.T) {
+	for _, queryID := range []interface{}{42, true, "", nil} {
+		payload, _ := json.Marshal(map[string]interface{}{
+			"outcome": "pass",
+			"queryId": queryID,
+		})
+		ev := WorkbenchEvent{ID: "ev-1", Type: "step", Ts: "2026-01-01T00:00:00Z", Payload: payload}
+		err := ValidateEvent(ev)
+		if err == nil {
+			t.Errorf("queryId %v: expected error", queryID)
+			continue
+		}
+		if !strings.Contains(err.Error(), `"queryId"`) {
+			t.Errorf("queryId %v: error should mention field \"queryId\", got: %v", queryID, err)
+		}
+	}
+}
+
 // ─── ValidateDataset ────────────────────────────────────────────────
 
 func TestValidateDataset_Valid(t *testing.T) {

@@ -2445,7 +2445,7 @@ func TestGetWorkbenchEvents(t *testing.T) {
 	ws := seedWorkspace(t, store, "ws1")
 
 	// Empty → returns empty slice, not nil
-	events, err := ws.GetWorkbenchEvents("", "", 0)
+	events, err := ws.GetWorkbenchEvents("", "", "", 0)
 	if err != nil {
 		t.Fatalf("GetWorkbenchEvents: %v", err)
 	}
@@ -2458,7 +2458,7 @@ func TestGetWorkbenchEvents(t *testing.T) {
 	ws.AddWorkbenchEvent("ev-2", "other", "info", "2026-01-02T00:00:00Z", `{}`)
 
 	// All events
-	events, err = ws.GetWorkbenchEvents("", "", 0)
+	events, err = ws.GetWorkbenchEvents("", "", "", 0)
 	if err != nil {
 		t.Fatalf("GetWorkbenchEvents: %v", err)
 	}
@@ -2467,7 +2467,7 @@ func TestGetWorkbenchEvents(t *testing.T) {
 	}
 
 	// Filter by namespace
-	events, err = ws.GetWorkbenchEvents("default", "", 0)
+	events, err = ws.GetWorkbenchEvents("default", "", "", 0)
 	if err != nil {
 		t.Fatalf("GetWorkbenchEvents ns: %v", err)
 	}
@@ -2476,7 +2476,7 @@ func TestGetWorkbenchEvents(t *testing.T) {
 	}
 
 	// Filter by type
-	events, err = ws.GetWorkbenchEvents("", "info", 0)
+	events, err = ws.GetWorkbenchEvents("", "info", "", 0)
 	if err != nil {
 		t.Fatalf("GetWorkbenchEvents type: %v", err)
 	}
@@ -2485,7 +2485,7 @@ func TestGetWorkbenchEvents(t *testing.T) {
 	}
 
 	// Limit
-	events, err = ws.GetWorkbenchEvents("", "", 1)
+	events, err = ws.GetWorkbenchEvents("", "", "", 1)
 	if err != nil {
 		t.Fatalf("GetWorkbenchEvents limit: %v", err)
 	}
@@ -2501,7 +2501,7 @@ func TestGetWorkbenchEvents_NewestFirst(t *testing.T) {
 	ws.AddWorkbenchEvent("ev-1", "default", "query", "2026-01-01T00:00:00Z", `{}`)
 	ws.AddWorkbenchEvent("ev-2", "default", "query", "2026-01-02T00:00:00Z", `{}`)
 
-	events, err := ws.GetWorkbenchEvents("", "", 0)
+	events, err := ws.GetWorkbenchEvents("", "", "", 0)
 	if err != nil {
 		t.Fatalf("GetWorkbenchEvents: %v", err)
 	}
@@ -2510,5 +2510,30 @@ func TestGetWorkbenchEvents_NewestFirst(t *testing.T) {
 	}
 	if events[0].ID != "ev-2" {
 		t.Errorf("first event = %s, want ev-2 (newest first)", events[0].ID)
+	}
+}
+
+func TestGetWorkbenchEvents_ActorFilter(t *testing.T) {
+	store := newTestStore(t)
+	ws := seedWorkspace(t, store, "ws1")
+
+	ws.AddWorkbenchEvent("ev-1", "lesson-3", "step", "2026-01-01T00:00:00Z", `{"outcome":"miss","actor":"learner"}`)
+	ws.AddWorkbenchEvent("ev-2", "lesson-3", "step", "2026-01-02T00:00:00Z", `{"outcome":"miss","actor":"agent"}`)
+	ws.AddWorkbenchEvent("ev-3", "lesson-3", "step", "2026-01-03T00:00:00Z", `{"outcome":"pass"}`)
+
+	events, err := ws.GetWorkbenchEvents("", "step", "learner", 0)
+	if err != nil {
+		t.Fatalf("GetWorkbenchEvents actor=learner: %v", err)
+	}
+	if len(events) != 1 || events[0].ID != "ev-1" {
+		t.Errorf("actor=learner = %+v, want [ev-1]", events)
+	}
+
+	events, err = ws.GetWorkbenchEvents("", "step", "agent", 0)
+	if err != nil {
+		t.Fatalf("GetWorkbenchEvents actor=agent: %v", err)
+	}
+	if len(events) != 1 || events[0].ID != "ev-2" {
+		t.Errorf("actor=agent = %+v, want [ev-2]", events)
 	}
 }

@@ -274,6 +274,7 @@ Third-party libraries are not assets — the server loads them automatically.
 ```bash
 pharos workbench log                                    # recent events (all namespaces merged)
 pharos workbench log --namespace lesson-1 --type query --limit 50
+pharos workbench log --type step --actor learner        # learner Check attempts only
 pharos workbench log --json                             # machine-readable
 pharos workbench check ./my-dataset.json                # validate an event or dataset file
 pharos workbench add ./my-dataset.json                  # install a dataset into the workspace

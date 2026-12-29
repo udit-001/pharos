@@ -22,8 +22,9 @@ import (
 // Check answer, which runs against a throwaway copy of the original
 // seed data — exec never reads or touches the learner's working state.
 // `workbench verify` composes the verify protocol from that channel
-// (setProblem → check), so agent-authored problems get a mechanical
-// PASS/FAIL against their own `test` without resetting the tab.
+// (setProblem → check → restore the previous problem), so agent-authored
+// problems get a mechanical PASS/FAIL against their own `test` without
+// resetting the tab.
 //
 // The exec endpoint is token-gated (config.WorkbenchTokenPath): the CLI
 // reads the same 0600 token file the server generated. A random local
@@ -179,13 +180,15 @@ var workbenchVerifyCmd = &cobra.Command{
 	Short: "Verify a problem file's test against its reference solution",
 	Long: `Compose the verify protocol against a live bench tab (LEARN-236):
 
-  setProblem(problem) → check(reference SQL)
+  setProblem(problem) → check(reference SQL) → restore previous problem
 
 PASS requires the reference solution to match the problem's own test —
 an author-hallucinated test fails here, before any learner sees it.
-Check runs against a throwaway copy of the original seed data, so the
-tab is left as the learner had it; no reset is sent (reset would wipe
-the learner's own experiments).
+Check runs against a throwaway copy of the original seed data, so no
+reset is sent (reset would wipe the learner's own experiments). The
+problem loaded before verify comes back in the setProblem reply and is
+restored after the check; editor text returns to that problem's
+starter, so prefer a draft page when verifying.
 
 The problem JSON shape:
   { "label": "...", "concept": "...", "test": { "rows": [["x", 1]] } }
@@ -232,17 +235,27 @@ Examples:
 		}
 		ws := wsStore.Workspace().Name
 
-		// 1. Load the problem onto the slot.
-		if _, err := postWorkbenchCommand(ws, namespace, map[string]interface{}{
+		// 1. Load the problem onto the slot, remembering the learner's own.
+		prevReply, err := postWorkbenchCommand(ws, namespace, map[string]interface{}{
 			"op": "setProblem", "problem": problemObj,
-		}, timeout); err != nil {
+		}, timeout)
+		if err != nil {
 			return fmt.Errorf("verify: %v", err)
+		}
+		previous := prevReply["previous"] // nil when no problem was loaded
+		restore := func() {
+			if _, err := postWorkbenchCommand(ws, namespace, map[string]interface{}{
+				"op": "setProblem", "problem": previous,
+			}, timeout); err != nil {
+				fmt.Fprintf(os.Stderr, "  warning: could not restore the previous problem: %v\n", err)
+			}
 		}
 
 		// 2. Check the reference solution against the problem's test.
 		reply, err := postWorkbenchCommand(ws, namespace, map[string]interface{}{
 			"op": "check", "sql": string(reference), "actor": "agent",
 		}, timeout)
+		restore()
 		if err != nil {
 			return fmt.Errorf("verify: %v", err)
 		}

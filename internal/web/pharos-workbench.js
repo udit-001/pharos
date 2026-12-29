@@ -59,6 +59,8 @@
         wire = { sql: ev.sql, ok: !!ev.ok, dataset: ds };
         // Actor attribution (LEARN-236/237): who ran — learner or agent.
         if (ev.actor === 'learner' || ev.actor === 'agent') wire.actor = ev.actor;
+        // Run vs Check answer (v-next): optional mode on the query event.
+        if (ev.mode === 'run' || ev.mode === 'check') wire.mode = ev.mode;
         if (ev.ok) {
           if (typeof ev.rows === 'number') wire.rows = ev.rows;
           if (typeof ev.ms === 'number') wire.ms = ev.ms;
@@ -76,12 +78,14 @@
         return { type: 'dataset', payload: { dataset: ds } };
       case 'step':
         // One graded Check attempt (LEARN-236): outcome is the verdict;
-        // title, concept, and actor are the pedagogy context.
+        // title, concept, and actor are the pedagogy context; queryId pairs
+        // it with its query event when the bundle supplies one.
         if (ev.outcome !== 'pass' && ev.outcome !== 'miss') return null;
         wire = { outcome: ev.outcome, dataset: ds };
         if (typeof ev.title === 'string' && ev.title) wire.title = ev.title;
         if (typeof ev.concept === 'string' && ev.concept) wire.concept = ev.concept;
         if (ev.actor === 'learner' || ev.actor === 'agent') wire.actor = ev.actor;
+        if (typeof ev.queryId === 'string' && ev.queryId) wire.queryId = ev.queryId;
         return { type: 'step', payload: wire };
       default:
         return null; // unknown bench type — skip; the journal stays authoritative
@@ -252,8 +256,11 @@
               .catch(function (err) { done({ ok: false, op: cmd.op, error: String(err && err.message || err) }); });
           }
         } else if (cmd.op === 'setProblem') {
+          // Reply carries the previously loaded problem so `verify` can
+          // restore the learner's slot after it checks a candidate.
+          var previous = el.loadedProblem;
           el.setProblem(cmd.problem || null);
-          done({ ok: true, op: 'setProblem' });
+          done({ ok: true, op: 'setProblem', previous: previous === undefined ? null : previous });
         } else if (cmd.op === 'reset') {
           el.reset()
             .then(function () { done({ ok: true, op: 'reset' }); })

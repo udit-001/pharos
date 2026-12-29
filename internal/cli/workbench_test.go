@@ -128,6 +128,38 @@ func TestWorkbenchLog_FilterTypeStep(t *testing.T) {
 	}
 }
 
+func TestWorkbenchLog_FilterActor(t *testing.T) {
+	store, cleanup := newTestStore(t)
+	defer cleanup()
+	store.AddWorkspace(db.Workspace{Name: "ws1", Path: t.TempDir()})
+
+	seedWorkbenchEvents(t, store, "ws1", []db.WorkbenchEvent{
+		{ID: "ev-1", Namespace: "lesson-3", Type: "step", Ts: "2026-01-01T00:00:00Z", Payload: `{"title":"Learner miss","concept":"left-join","outcome":"miss","actor":"learner"}`},
+		{ID: "ev-2", Namespace: "lesson-3", Type: "step", Ts: "2026-01-02T00:00:00Z", Payload: `{"title":"Agent miss","concept":"left-join","outcome":"miss","actor":"agent"}`},
+	})
+
+	out := runWithStore(t, []string{"workbench", "log", "-w", "ws1", "--type", "step", "--actor", "learner"}, store)
+	if !strings.Contains(out, "Learner miss") || strings.Contains(out, "Agent miss") {
+		t.Errorf("--actor learner should show only learner steps:\n%s", out)
+	}
+
+	out = runWithStore(t, []string{"workbench", "log", "-w", "ws1", "--type", "step", "--actor", "agent"}, store)
+	if !strings.Contains(out, "Agent miss") || strings.Contains(out, "Learner miss") {
+		t.Errorf("--actor agent should show only agent steps:\n%s", out)
+	}
+}
+
+func TestWorkbenchLog_InvalidActor(t *testing.T) {
+	store, cleanup := newTestStore(t)
+	defer cleanup()
+	store.AddWorkspace(db.Workspace{Name: "ws1", Path: t.TempDir()})
+
+	err := runWithStoreErr(t, []string{"workbench", "log", "-w", "ws1", "--actor", "robot"}, store)
+	if err == nil || !strings.Contains(err.Error(), "invalid --actor") {
+		t.Errorf("expected invalid --actor error, got: %v", err)
+	}
+}
+
 func TestWorkbenchLog_JSON(t *testing.T) {
 	store, cleanup := newTestStore(t)
 	defer cleanup()

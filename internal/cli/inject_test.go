@@ -135,7 +135,7 @@ func newRootForTest() *cobra.Command {
 	}
 	// workbench log filters leak the same way: a test filtering by --type
 	// would hide events from the next test's unfiltered log.
-	for _, f := range []string{"type", "namespace"} {
+	for _, f := range []string{"type", "namespace", "actor"} {
 		_ = workbenchLogCmd.Flags().Set(f, "")
 		if fl := workbenchLogCmd.Flags().Lookup(f); fl != nil {
 			fl.Changed = false

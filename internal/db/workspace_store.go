@@ -1879,8 +1879,9 @@ func (w *WorkspaceStore) AddWorkbenchEvent(id, namespace, eventType, ts, payload
 
 // GetWorkbenchEvents returns workbench events for this workspace, ordered
 // by timestamp descending (newest first). Optional filters: namespace
-// (empty = all), eventType (empty = all), limit (0 = default 200).
-func (w *WorkspaceStore) GetWorkbenchEvents(namespace, eventType string, limit int) ([]WorkbenchEvent, error) {
+// (empty = all), eventType (empty = all), actor (empty = all; matches the
+// payload's actor field), limit (0 = default 200).
+func (w *WorkspaceStore) GetWorkbenchEvents(namespace, eventType, actor string, limit int) ([]WorkbenchEvent, error) {
 	if limit <= 0 {
 		limit = 200
 	}
@@ -1898,6 +1899,10 @@ func (w *WorkspaceStore) GetWorkbenchEvents(namespace, eventType string, limit i
 	if eventType != "" {
 		query += " AND type = ?"
 		args = append(args, eventType)
+	}
+	if actor != "" {
+		query += " AND json_extract(payload, '$.actor') = ?"
+		args = append(args, actor)
 	}
 
 	query += " ORDER BY ts DESC LIMIT ?"

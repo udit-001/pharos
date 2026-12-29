@@ -76,7 +76,8 @@ func ValidateEvent(ev WorkbenchEvent) error {
 	return nil
 }
 
-// validateQueryPayload checks that a query event has sql + ok.
+// validateQueryPayload checks that a query event has sql + ok, and that
+// the optional mode (run|check) is one of the two.
 func validateQueryPayload(id string, p map[string]json.RawMessage) error {
 	if p == nil {
 		return fmt.Errorf("event %q (query): payload is required", id)
@@ -98,6 +99,17 @@ func validateQueryPayload(id string, p map[string]json.RawMessage) error {
 	if !okVal {
 		if _, ok := p["error"]; !ok {
 			return fmt.Errorf("event %q (query): ok is false but missing required field \"error\" in payload", id)
+		}
+	}
+
+	// Optional: Run vs Check answer (sql-workbench v-next).
+	if raw, present := p["mode"]; present {
+		var mode string
+		if err := json.Unmarshal(raw, &mode); err != nil {
+			return fmt.Errorf("event %q (query): \"mode\" must be a string in run|check", id)
+		}
+		if mode != "run" && mode != "check" {
+			return fmt.Errorf("event %q (query): \"mode\" %q is not in run|check", id, mode)
 		}
 	}
 	return nil
@@ -134,7 +146,8 @@ func validateDatasetEventPayload(id string, p map[string]json.RawMessage) error 
 }
 
 // validateStepPayload checks that a step event carries its verdict:
-// outcome must be "pass" or "miss".
+// outcome must be "pass" or "miss", and the optional queryId must be a
+// non-empty string (the paired query event's id).
 func validateStepPayload(id string, p map[string]json.RawMessage) error {
 	if p == nil {
 		return fmt.Errorf("event %q (step): payload is required", id)
@@ -149,6 +162,15 @@ func validateStepPayload(id string, p map[string]json.RawMessage) error {
 	}
 	if outcome != "pass" && outcome != "miss" {
 		return fmt.Errorf("event %q (step): \"outcome\" %q is not in pass|miss", id, outcome)
+	}
+	if raw, present := p["queryId"]; present {
+		var queryID string
+		if err := json.Unmarshal(raw, &queryID); err != nil {
+			return fmt.Errorf("event %q (step): \"queryId\" must be a string", id)
+		}
+		if queryID == "" {
+			return fmt.Errorf("event %q (step): \"queryId\" must not be empty", id)
+		}
 	}
 	return nil
 }
