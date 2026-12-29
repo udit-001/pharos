@@ -199,6 +199,73 @@ func TestValidateEvent_MissingTimestamp(t *testing.T) {
 	}
 }
 
+// ─── Step events ────────────────────────────────────────────────────
+
+func TestValidateEvent_StepValid(t *testing.T) {
+	for _, outcome := range []string{"pass", "miss"} {
+		payload, _ := json.Marshal(map[string]interface{}{
+			"outcome": outcome,
+			"title":   "Books nobody reviewed",
+			"concept": "left-join",
+			"actor":   "agent",
+		})
+		ev := WorkbenchEvent{
+			ID:      "ev-1",
+			Type:    "step",
+			Ts:      "2026-01-01T00:00:00Z",
+			Payload: payload,
+		}
+		if err := ValidateEvent(ev); err != nil {
+			t.Errorf("outcome %q: unexpected error: %v", outcome, err)
+		}
+	}
+}
+
+func TestValidateEvent_StepRequiresOutcome(t *testing.T) {
+	payload, _ := json.Marshal(map[string]interface{}{
+		"title": "Books nobody reviewed",
+	})
+	ev := WorkbenchEvent{
+		ID:      "ev-1",
+		Type:    "step",
+		Ts:      "2026-01-01T00:00:00Z",
+		Payload: payload,
+	}
+	err := ValidateEvent(ev)
+	if err == nil {
+		t.Fatal("expected error for missing outcome field")
+	}
+	if !strings.Contains(err.Error(), `"outcome"`) {
+		t.Errorf("error should mention field \"outcome\", got: %v", err)
+	}
+}
+
+func TestValidateEvent_StepRejectsOutcomeOutsidePassMiss(t *testing.T) {
+	for _, outcome := range []string{"ok", "PASS", "", "fail"} {
+		payload, _ := json.Marshal(map[string]interface{}{"outcome": outcome})
+		ev := WorkbenchEvent{
+			ID:      "ev-1",
+			Type:    "step",
+			Ts:      "2026-01-01T00:00:00Z",
+			Payload: payload,
+		}
+		if err := ValidateEvent(ev); err == nil {
+			t.Errorf("outcome %q: expected error", outcome)
+		}
+	}
+}
+
+func TestValidateEvent_StepRequiresPayload(t *testing.T) {
+	ev := WorkbenchEvent{
+		ID:   "ev-1",
+		Type: "step",
+		Ts:   "2026-01-01T00:00:00Z",
+	}
+	if err := ValidateEvent(ev); err == nil {
+		t.Fatal("expected error for missing step payload")
+	}
+}
+
 // ─── ValidateDataset ────────────────────────────────────────────────
 
 func TestValidateDataset_Valid(t *testing.T) {

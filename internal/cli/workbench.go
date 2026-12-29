@@ -17,7 +17,7 @@ var workbenchCmd = &cobra.Command{
 	Short: "sql-workbench event log, datasets, and validation",
 	Long: `Manage sql-workbench browser events and datasets.
 
-The workbench logs browser events (query, error, info, dataset) from the
+The workbench logs browser events (query, step, error, info, dataset) from the
 sql-workbench component. Events are ingested via POST and queried via CLI.
 
 CLI vocabulary uses model words ("dataset", "journal", "namespace").
@@ -26,6 +26,7 @@ Learner words ("sample data", "history") are UI-only.
 Examples:
   pharos workbench log
   pharos workbench log --limit 50 --type query
+  pharos workbench log --type step --namespace lesson-3
   pharos workbench log --namespace bench --json
   pharos workbench check ./my-dataset.json
   pharos workbench add ./my-dataset.json
@@ -47,6 +48,7 @@ Examples:
   pharos workbench log
   pharos workbench log --limit 100
   pharos workbench log --type query
+  pharos workbench log --type step
   pharos workbench log --namespace bench
   pharos workbench log --json`,
 	Args: cobra.NoArgs,
@@ -269,7 +271,7 @@ Examples:
 func init() {
 	workbenchLogCmd.Flags().Int("limit", 200, "Maximum events to show")
 	workbenchLogCmd.Flags().String("namespace", "", "Filter by namespace")
-	workbenchLogCmd.Flags().String("type", "", "Filter by event type (query, error, info, dataset)")
+	workbenchLogCmd.Flags().String("type", "", "Filter by event type (query, step, error, info, dataset)")
 	workbenchLogCmd.Flags().StringP("workspace", "w", "", "Workspace name")
 
 	workbenchAddCmd.Flags().StringP("workspace", "w", "", "Workspace name")

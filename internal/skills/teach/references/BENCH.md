@@ -79,6 +79,12 @@ then drives the bench through the CLI. The server broadcasts commands
 to the page over the live SSE relay; the bench executes them, and the
 reply carries the engine outcome verbatim plus the verdict.
 
+Both exec ops, `run` and `check`, go through Check answer: the query
+runs against a throwaway copy of the original seed data, and grades
+when a problem is loaded. Exec cannot inspect the learner's current
+data — whatever the learner changed or imported is invisible to it.
+`--check` names that op explicitly.
+
 ```bash
 pharos workbench exec --namespace lesson-1 \
     --sql "SELECT count(*) FROM movies"
@@ -87,40 +93,50 @@ pharos workbench exec --namespace lesson-1 \
 
 pharos workbench verify ./revenue-top5.json --sql ./reference.sql \
     --namespace lesson-1
-#   composes: setProblem → run reference → reset (always)
+#   composes: setProblem → check reference
 ```
 
 `verify` fails (exit 1) when the reference solution misses the
-problem's own `test` — the hallucination guard, mechanical. It always
-resets afterward, so the lesson page stays clean for learners.
+problem's own `test` — the hallucination guard, mechanical. It never
+resets: Check runs on a throwaway copy, and a reset would wipe the
+learner's own work.
 
 No live tab → the error says so and names the fix (`pharos nav <url>`).
 Commands serialize behind the human's in-flight run — the agent never
-preempts the learner. Exec runs journal with `actor: agent`, visibly
-tagged in the lesson's history.
+preempts the learner. Exec runs journal with `actor: agent` — a query
+event plus a step event when a problem is loaded.
 
-### Verify protocol (state hygiene)
+### Verify protocol
 
-The author bench is the lesson page itself. The agent composes the
-hygiene from three commands — the bench executes exactly what arrives:
+The author bench is the lesson page itself. Compose the protocol from
+two commands:
 
 ```
-reset  → run(reference.sql) → expect pass → reset  → run(wrong) → expect miss
+setProblem(problem) → check(reference.sql) → expect pass
+                    → check(wrong)         → expect miss
 ```
 
 Done when: the reference solution passes against the problem's `test`,
-a deliberately-wrong query misses, and the journal shows both runs
+a deliberately-wrong query misses, and the journal shows both attempts
 (`workbench log --namespace <lesson> --type step` — agent-attributed).
-The final reset restores clean state for the learner.
+Send no reset: Check leaves the learner's copy untouched, while reset
+wipes it.
 
 ## Problem slots (graded practice, LEARN-236)
 
 When a lesson needs the learner to **attempt and be verified** (not just
 run demonstration queries), embed a **problem slot**: one element is one
-problem. The bench grades each attempt against the element's `test` and
-shows a verdict; the page or your glue decides what problem comes next
-(`setProblem()`, or a re-render) — the component renders one problem,
-nothing more.
+problem. The bench grades the learner's **Check answer** against the
+element's `test` and shows a verdict; the page or your glue decides what
+problem comes next (`setProblem()`, or a re-render) — the component
+renders one problem, nothing more.
+
+Run and Check answer split the two jobs. **Run** explores the learner's
+working copy, never grades, and journals a `query` event only.
+**Check answer** (Ctrl/Cmd+Shift+Enter, or `bench.runGraded()`) grades
+against a throwaway copy of the original seed data, so the learner's
+working data is never modified by a Check, and journals a `query` plus a
+`step` event.
 
 For glue-driven navigation, swap the slot programmatically:
 
@@ -165,18 +181,21 @@ You wrote the `test` — so verify it before the learner does. The same
 bench grades you:
 
 1. Embed the problem in a scratch page (or the draft lesson)
-2. Run your own reference solution in the editor
+2. Write your reference solution in the editor and press **Check answer**
+   (Ctrl/Cmd+Shift+Enter)
 3. **Pass = your test is consistent. Miss = your truth was wrong —
    regenerate `test` from the actual output and re-run.**
 
-Completion: your reference solution passes, and a deliberately wrong
-query (one column off, one filter dropped) misses. Then the learner
-ships.
+Completion: Check shows PASS for your reference solution, and a
+deliberately wrong query (one column off, one filter dropped) misses.
+Then the learner ships.
 
 ### Reading step events
 
-Every attempt on a graded slot journals a `step` event next to its
-`query` event — `title`, `concept`, `outcome` (pass|miss):
+A `step` event is one Check answer — the learner's or the agent's. It
+journals next to its `query` event with `title`, `concept`, `outcome`
+(pass|miss), and `actor`. Run never writes a step, so the step log is
+exactly the graded attempts:
 
 ```
 pharos workbench log --namespace lesson-3 --type step
@@ -224,9 +243,10 @@ pharos workbench log --namespace lesson-1 --type query --limit 50
 pharos workbench log --json   # machine-readable, all namespaces merged
 ```
 
-Event types: `query` (sql + ok), `error`, `info`, `dataset`. A `query` with
-`ok: false` carries the learner's `error` message — fresh misses are the
-gap between what they practiced and what they need.
+Event types: `query` (any Run or Check: sql + ok), `step` (a Check
+attempt: title, concept, outcome, actor), `error`, `info`, `dataset`. A
+`query` with `ok: false` carries the learner's `error` message — fresh
+misses are the gap between what they practiced and what they need.
 
 **Before scaffolding the next lesson:** read the journal, note which queries
 succeeded and which failed, and scaffold forward into the gap — never repeat

@@ -83,7 +83,7 @@ func (h *execHub) remove(id string) {
 
 // workbenchCommand is the exec request body: one bench command plus
 // delivery parameters. The command shape mirrors the bench's
-// bench-kit/commands.ts contract (LEARN-236): run | setProblem | reset.
+// bench-kit/commands.ts contract (LEARN-236): run | check | setProblem | reset.
 type workbenchCommand struct {
 	ID      string          `json:"id"`
 	Op      string          `json:"op"`
@@ -133,14 +133,14 @@ func handleWorkbenchExec(store *db.Store, broker *Broker, hub *execHub) http.Han
 			return
 		}
 		switch req.Command.Op {
-		case "run":
+		case "run", "check":
 			if req.Command.Sql == "" {
-				jsonError(w, "run command needs sql", 400)
+				jsonError(w, "run and check commands need sql", 400)
 				return
 			}
 		case "setProblem", "reset":
 		default:
-			jsonError(w, `unknown command op (valid: run, setProblem, reset)`, 400)
+			jsonError(w, `unknown command op (valid: run, check, setProblem, reset)`, 400)
 			return
 		}
 

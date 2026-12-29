@@ -109,6 +109,25 @@ func TestWorkbenchLog_FilterType(t *testing.T) {
 	}
 }
 
+func TestWorkbenchLog_FilterTypeStep(t *testing.T) {
+	store, cleanup := newTestStore(t)
+	defer cleanup()
+	store.AddWorkspace(db.Workspace{Name: "ws1", Path: t.TempDir()})
+
+	seedWorkbenchEvents(t, store, "ws1", []db.WorkbenchEvent{
+		{ID: "ev-1", Namespace: "lesson-3", Type: "query", Ts: "2026-01-01T00:00:00Z", Payload: `{"sql":"SELECT 1","ok":true}`},
+		{ID: "ev-2", Namespace: "lesson-3", Type: "step", Ts: "2026-01-02T00:00:00Z", Payload: `{"title":"Books nobody reviewed","concept":"left-join","outcome":"pass","actor":"learner"}`},
+	})
+
+	out := runWithStore(t, []string{"workbench", "log", "-w", "ws1", "--type", "step"}, store)
+	if !strings.Contains(out, "Books nobody reviewed") || !strings.Contains(out, "pass") {
+		t.Errorf("log missing step event:\n%s", out)
+	}
+	if strings.Contains(out, "SELECT 1") {
+		t.Errorf("log should not contain query event when filtering by step:\n%s", out)
+	}
+}
+
 func TestWorkbenchLog_JSON(t *testing.T) {
 	store, cleanup := newTestStore(t)
 	defer cleanup()

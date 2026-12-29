@@ -46,6 +46,31 @@ func TestWorkbenchExec_RejectsBadToken(t *testing.T) {
 	}
 }
 
+func TestWorkbenchExec_AcceptsCheckOp(t *testing.T) {
+	env := newTestEnv(t)
+	setWorkbenchTokenForTest(t, "test-token-0123456789abcdef0123456789abcdef")
+
+	rec := httptestExec(env, t, "/api/workspaces/name/alpha/workbench-exec",
+		`{"namespace":"lesson-1","command":{"id":"c1","op":"check","sql":"SELECT 1"}}`,
+		"test-token-0123456789abcdef0123456789abcdef")
+	// Op accepted; parked on the missing live tab rather than rejected.
+	if rec.Code != 409 {
+		t.Fatalf("status = %d, want 409 (no subscriber); body: %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestWorkbenchExec_CheckNeedsSQL(t *testing.T) {
+	env := newTestEnv(t)
+	setWorkbenchTokenForTest(t, "test-token-0123456789abcdef0123456789abcdef")
+
+	rec := httptestExec(env, t, "/api/workspaces/name/alpha/workbench-exec",
+		`{"namespace":"lesson-1","command":{"id":"c1","op":"check"}}`,
+		"test-token-0123456789abcdef0123456789abcdef")
+	if rec.Code != 400 {
+		t.Fatalf("status = %d, want 400; body: %s", rec.Code, rec.Body.String())
+	}
+}
+
 func TestWorkbenchExec_RejectsUnknownOp(t *testing.T) {
 	env := newTestEnv(t)
 	setWorkbenchTokenForTest(t, "test-token-0123456789abcdef0123456789abcdef")

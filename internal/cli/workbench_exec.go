@@ -15,12 +15,15 @@ import (
 
 // ─── Exec channel (LEARN-237): run SQL in a live bench tab ──────────
 //
-// `pharos workbench exec` sends a run/setProblem/reset command to a
-// lesson page's bench through the dashboard server and prints the reply:
-// the engine Outcome verbatim plus the step verdict when a problem is
-// loaded. `workbench verify` composes the verify protocol from those
-// commands (setProblem → run reference → reset), so agent-authored
-// problems get a mechanical PASS/FAIL against their own `test`.
+// `pharos workbench exec` sends a run/check/setProblem/reset command to
+// a lesson page's bench through the dashboard server and prints the
+// reply: the engine Outcome verbatim plus the step verdict when a
+// problem is loaded. Both run and check grade through the bench's
+// Check answer, which runs against a throwaway copy of the original
+// seed data — exec never reads or touches the learner's working state.
+// `workbench verify` composes the verify protocol from that channel
+// (setProblem → check), so agent-authored problems get a mechanical
+// PASS/FAIL against their own `test` without resetting the tab.
 //
 // The exec endpoint is token-gated (config.WorkbenchTokenPath): the CLI
 // reads the same 0600 token file the server generated. A random local
@@ -99,12 +102,15 @@ var workbenchExecCmd = &cobra.Command{
 	Long: `Run SQL in a lesson page's bench and print the outcome.
 
 The lesson page must be open in the dashboard (pharos nav <url>) — the
-exec channel reaches the bench through the live relay. Runs journal
-with actor "agent" so the practice record shows who ran what.
+exec channel reaches the bench through the live relay. The query runs
+through Check answer against a throwaway copy of the original seed
+data: it grades a loaded problem and never inspects the learner's
+working data. Runs journal with actor "agent" so the practice record
+shows who ran what.
 
 Examples:
   pharos workbench exec --namespace lesson-1 --sql "SELECT count(*) FROM movies"
-  pharos workbench exec --namespace lesson-1 --sql "SELECT ..." --timeout 45`,
+  pharos workbench exec --namespace lesson-1 --check --sql "SELECT ..." --timeout 45`,
 	Args: cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		namespace, _ := cmd.Flags().GetString("namespace")
@@ -112,6 +118,7 @@ Examples:
 		actor, _ := cmd.Flags().GetString("actor")
 		timeout, _ := cmd.Flags().GetInt("timeout")
 		wsName, _ := cmd.Flags().GetString("workspace")
+		check, _ := cmd.Flags().GetBool("check")
 
 		if sql == "" {
 			return fmt.Errorf("--sql is required")
@@ -127,8 +134,12 @@ Examples:
 		if err != nil {
 			return err
 		}
+		op := "run"
+		if check {
+			op = "check"
+		}
 		reply, err := postWorkbenchCommand(wsStore.Workspace().Name, namespace, map[string]interface{}{
-			"op": "run", "sql": sql, "actor": actor,
+			"op": op, "sql": sql, "actor": actor,
 		}, timeout)
 		if err != nil {
 			return fmt.Errorf("workbench exec: %v", err)
@@ -168,11 +179,13 @@ var workbenchVerifyCmd = &cobra.Command{
 	Short: "Verify a problem file's test against its reference solution",
 	Long: `Compose the verify protocol against a live bench tab (LEARN-236):
 
-  setProblem(problem) → run(reference SQL) → reset
+  setProblem(problem) → check(reference SQL)
 
 PASS requires the reference solution to match the problem's own test —
 an author-hallucinated test fails here, before any learner sees it.
-Always finishes with reset so the lesson page stays clean for learners.
+Check runs against a throwaway copy of the original seed data, so the
+tab is left as the learner had it; no reset is sent (reset would wipe
+the learner's own experiments).
 
 The problem JSON shape:
   { "label": "...", "concept": "...", "test": { "rows": [["x", 1]] } }
@@ -226,14 +239,11 @@ Examples:
 			return fmt.Errorf("verify: %v", err)
 		}
 
-		// 2. Run the reference solution.
+		// 2. Check the reference solution against the problem's test.
 		reply, err := postWorkbenchCommand(ws, namespace, map[string]interface{}{
-			"op": "run", "sql": string(reference), "actor": "agent",
+			"op": "check", "sql": string(reference), "actor": "agent",
 		}, timeout)
 		if err != nil {
-			if _, resetErr := postWorkbenchCommand(ws, namespace, map[string]interface{}{"op": "reset"}, timeout); resetErr != nil {
-				fmt.Fprintf(os.Stderr, "  warning: reset failed: %v\n", resetErr)
-			}
 			return fmt.Errorf("verify: %v", err)
 		}
 		pass := false
@@ -241,11 +251,6 @@ Examples:
 			pass = verdict["outcome"] == "pass"
 		}
 		_ = printWorkbenchReply(reply)
-
-		// 3. Restore clean state for learners — regardless of verdict.
-		if _, resetErr := postWorkbenchCommand(ws, namespace, map[string]interface{}{"op": "reset"}, timeout); resetErr != nil {
-			fmt.Fprintf(os.Stderr, "  warning: reset failed: %v\n", resetErr)
-		}
 
 		if !pass {
 			os.Exit(1)
@@ -257,6 +262,7 @@ Examples:
 
 func init() {
 	workbenchExecCmd.Flags().String("sql", "", "SQL to run in the live bench")
+	workbenchExecCmd.Flags().Bool("check", false, "send the explicit check op (grades through Check answer)")
 	workbenchExecCmd.Flags().String("namespace", "", "the bench's journal namespace")
 	workbenchExecCmd.Flags().String("actor", "agent", "journal actor: agent (default) or learner")
 	workbenchExecCmd.Flags().Int("timeout", 30, "seconds to wait for the bench reply")

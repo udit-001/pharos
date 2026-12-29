@@ -74,6 +74,15 @@
       case 'dataset-reset':
         if (!ds) return null;
         return { type: 'dataset', payload: { dataset: ds } };
+      case 'step':
+        // One graded Check attempt (LEARN-236): outcome is the verdict;
+        // title, concept, and actor are the pedagogy context.
+        if (ev.outcome !== 'pass' && ev.outcome !== 'miss') return null;
+        wire = { outcome: ev.outcome, dataset: ds };
+        if (typeof ev.title === 'string' && ev.title) wire.title = ev.title;
+        if (typeof ev.concept === 'string' && ev.concept) wire.concept = ev.concept;
+        if (ev.actor === 'learner' || ev.actor === 'agent') wire.actor = ev.actor;
+        return { type: 'step', payload: wire };
       default:
         return null; // unknown bench type — skip; the journal stays authoritative
     }
@@ -180,6 +189,8 @@
   // bench element and posts replies. Rules (bench-kit/commands.ts):
   // commands serialize (the human's in-flight run is never preempted);
   // replies carry the outcome verbatim; failures are replies, not throws.
+  // Ops: run | check | setProblem | reset. Both run and check grade a
+  // loaded problem through Check; check is the explicit spelling.
   // Token: cfg.workbenchToken (injected by the server) gates replies —
   // a forged reply would be a forged verdict.
 
@@ -215,6 +226,7 @@
           },
           body: JSON.stringify({ id: cmd.id, reply: Object.assign({ id: cmd.id }, reply) }),
         }).catch(function () {});
+        resolve(); // hand the queue its turn — a finished command must not block the next
       };
 
       if (!cmd || !cmd.id || !cmd.op) { done({ ok: false, error: 'malformed command' }); return; }
@@ -222,22 +234,22 @@
       if (!el) { done({ ok: false, error: 'no bench element with namespace "' + (cmd.namespace || 'default') + '" on this page' }); return; }
 
       try {
-        if (cmd.op === 'run') {
+        if (cmd.op === 'run' || cmd.op === 'check') {
           if (typeof el.runGraded === 'function') {
-            // runGraded journals with the given actor and returns the
-            // outcome verbatim plus the step verdict when a problem is
-            // loaded (older bundles lack it — fall back to run).
+            // runGraded is Check answer: it grades against a throwaway copy
+            // of the original seed data and journals a query plus a step
+            // event (older bundles lack it — fall back to run).
             el.runGraded(cmd.sql || '', { actor: cmd.actor || 'agent' })
               .then(function (r) {
-                done({ ok: true, op: 'run', outcome: r.outcome, verdict: r.verdict });
+                done({ ok: true, op: cmd.op, outcome: r.outcome, verdict: r.verdict });
               })
-              .catch(function (err) { done({ ok: false, op: 'run', error: String(err && err.message || err) }); });
+              .catch(function (err) { done({ ok: false, op: cmd.op, error: String(err && err.message || err) }); });
           } else {
             el.run(cmd.sql || '', { actor: cmd.actor || 'agent' })
               .then(function (outcome) {
-                done({ ok: true, op: 'run', outcome: outcome });
+                done({ ok: true, op: cmd.op, outcome: outcome });
               })
-              .catch(function (err) { done({ ok: false, op: 'run', error: String(err && err.message || err) }); });
+              .catch(function (err) { done({ ok: false, op: cmd.op, error: String(err && err.message || err) }); });
           }
         } else if (cmd.op === 'setProblem') {
           el.setProblem(cmd.problem || null);
@@ -247,10 +259,10 @@
             .then(function () { done({ ok: true, op: 'reset' }); })
             .catch(function (err) { done({ ok: false, op: 'reset', error: String(err && err.message || err) }); });
         } else {
-          done({ ok: false, op: 'run', error: 'unknown command op "' + cmd.op + '"' });
+          done({ ok: false, op: cmd.op, error: 'unknown command op "' + cmd.op + '"' });
         }
       } catch (err) {
-        done({ ok: false, op: 'run', error: String(err && err.message || err) });
+        done({ ok: false, op: cmd.op, error: String(err && err.message || err) });
       }
     });
   }

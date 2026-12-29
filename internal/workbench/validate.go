@@ -18,6 +18,7 @@ var validEventTypes = map[string]bool{
 	"error":   true,
 	"info":    true,
 	"dataset": true,
+	"step":    true,
 }
 
 // datasetIDRe restricts dataset id / filename stem to lowercase slug.
@@ -46,7 +47,7 @@ func ValidateEvent(ev WorkbenchEvent) error {
 		return fmt.Errorf("event %q: missing required field \"type\"", ev.ID)
 	}
 	if !validEventTypes[ev.Type] {
-		return fmt.Errorf("event %q: unknown type %q (valid: query, error, info, dataset)", ev.ID, ev.Type)
+		return fmt.Errorf("event %q: unknown type %q (valid: query, error, info, dataset, step)", ev.ID, ev.Type)
 	}
 	if ev.Ts == "" {
 		return fmt.Errorf("event %q: missing required field \"ts\"", ev.ID)
@@ -69,6 +70,8 @@ func ValidateEvent(ev WorkbenchEvent) error {
 		// info events have no required payload fields.
 	case "dataset":
 		return validateDatasetEventPayload(ev.ID, p)
+	case "step":
+		return validateStepPayload(ev.ID, p)
 	}
 	return nil
 }
@@ -126,6 +129,26 @@ func validateDatasetEventPayload(id string, p map[string]json.RawMessage) error 
 		if ds == "" {
 			return fmt.Errorf("event %q (dataset): \"dataset\" must not be empty", id)
 		}
+	}
+	return nil
+}
+
+// validateStepPayload checks that a step event carries its verdict:
+// outcome must be "pass" or "miss".
+func validateStepPayload(id string, p map[string]json.RawMessage) error {
+	if p == nil {
+		return fmt.Errorf("event %q (step): payload is required", id)
+	}
+	raw, ok := p["outcome"]
+	if !ok {
+		return fmt.Errorf("event %q (step): missing required field \"outcome\" in payload", id)
+	}
+	var outcome string
+	if err := json.Unmarshal(raw, &outcome); err != nil {
+		return fmt.Errorf("event %q (step): \"outcome\" must be a string in pass|miss", id)
+	}
+	if outcome != "pass" && outcome != "miss" {
+		return fmt.Errorf("event %q (step): \"outcome\" %q is not in pass|miss", id, outcome)
 	}
 	return nil
 }
