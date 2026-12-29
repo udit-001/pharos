@@ -7,7 +7,7 @@ const src = fs.readFileSync(process.argv[2], 'utf8');
 
 const listeners = {};
 const learnerProblem = {
-  label: "Learner's drill",
+  title: "Learner's drill",
   concept: 'select',
   prompt: 'Keep me',
   test: { rows: [['x']] },
@@ -122,7 +122,7 @@ listeners['doc:visibilitychange']();
 const sendCommand = (cmd) =>
   eventSource.onmessage({ data: JSON.stringify({ type: 'workbench-command', data: cmd }) });
 
-sendCommand({ id: 'c1', op: 'setProblem', problem: { label: 'Candidate', test: { rows: [['a']] } } });
+sendCommand({ id: 'c1', op: 'setProblem', problem: { title: 'Candidate', test: { rows: [['a']] } } });
 sendCommand({ id: 'c2', op: 'check', sql: 'SELECT 1' });
 sendCommand({ id: 'c3', op: 'run', sql: 'SELECT 2' });
 

@@ -189,7 +189,7 @@ restored after the check; editor text returns to that problem's
 starter, so prefer a draft page when verifying.
 
 The problem JSON shape:
-  { "label": "...", "concept": "...", "test": { "rows": [["x", 1]] } }
+  { "title": "...", "concept": "...", "test": { "rows": [["x", 1]] } }
   --sql is the path to the reference solution file.
 
 Examples:

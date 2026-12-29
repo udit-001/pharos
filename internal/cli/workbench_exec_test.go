@@ -129,7 +129,7 @@ func verifyFixtures(t *testing.T) (problemPath, refPath string) {
 	t.Helper()
 	dir := t.TempDir()
 	problemPath = filepath.Join(dir, "candidate.json")
-	if err := os.WriteFile(problemPath, []byte(`{"label":"Candidate","concept":"left-join","test":{"rows":[["The Pragmatic Programmer"]]}}`), 0o644); err != nil {
+	if err := os.WriteFile(problemPath, []byte(`{"title":"Candidate","concept":"left-join","test":{"rows":[["The Pragmatic Programmer"]]}}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	refPath = filepath.Join(dir, "reference.sql")
@@ -146,7 +146,7 @@ func TestWorkbenchVerify_RestoresPreviousProblem(t *testing.T) {
 	store.AddWorkspace(db.Workspace{Name: "ws1", Path: t.TempDir()})
 
 	previous := map[string]interface{}{
-		"label":   "Learner's drill",
+		"title":   "Learner's drill",
 		"concept": "select",
 		"prompt":  "Keep me",
 		"test":    map[string]interface{}{"rows": []interface{}{[]interface{}{"x"}}},
@@ -156,7 +156,7 @@ func TestWorkbenchVerify_RestoresPreviousProblem(t *testing.T) {
 		switch cmd["op"] {
 		case "setProblem":
 			problem, _ := cmd["problem"].(map[string]interface{})
-			if problem != nil && problem["label"] == "Candidate" {
+			if problem != nil && problem["title"] == "Candidate" {
 				return http.StatusOK, map[string]interface{}{
 					"id": cmd["id"], "ok": true, "op": "setProblem", "previous": previous,
 				}
@@ -194,7 +194,7 @@ func TestWorkbenchVerify_RestoresPreviousProblem(t *testing.T) {
 		t.Fatalf("ops = %v, %v, %v; want setProblem, check, setProblem", cmds[0]["op"], cmds[1]["op"], cmds[2]["op"])
 	}
 	first, _ := cmds[0]["problem"].(map[string]interface{})
-	if first["label"] != "Candidate" {
+	if first["title"] != "Candidate" {
 		t.Errorf("first setProblem loaded %v, want Candidate", first)
 	}
 	if cmds[1]["sql"] != "SELECT title FROM books WHERE reviews = 0;" || cmds[1]["actor"] != "agent" {
@@ -215,7 +215,7 @@ func TestWorkbenchVerify_RestoresWhenCheckFails(t *testing.T) {
 	store.AddWorkspace(db.Workspace{Name: "ws1", Path: t.TempDir()})
 
 	previous := map[string]interface{}{
-		"label": "Learner's drill",
+		"title": "Learner's drill",
 		"test":  map[string]interface{}{"rows": []interface{}{[]interface{}{"x"}}},
 	}
 
@@ -223,7 +223,7 @@ func TestWorkbenchVerify_RestoresWhenCheckFails(t *testing.T) {
 		switch cmd["op"] {
 		case "setProblem":
 			problem, _ := cmd["problem"].(map[string]interface{})
-			if problem != nil && problem["label"] == "Candidate" {
+			if problem != nil && problem["title"] == "Candidate" {
 				return http.StatusOK, map[string]interface{}{
 					"id": cmd["id"], "ok": true, "op": "setProblem", "previous": previous,
 				}
@@ -255,7 +255,7 @@ func TestWorkbenchVerify_RestoresWhenCheckFails(t *testing.T) {
 		t.Fatalf("last op = %v, want setProblem (restore)", cmds[2]["op"])
 	}
 	restored, _ := cmds[2]["problem"].(map[string]interface{})
-	if restored["label"] != "Learner's drill" {
+	if restored["title"] != "Learner's drill" {
 		t.Errorf("restored problem = %v, want the learner's drill", restored)
 	}
 }

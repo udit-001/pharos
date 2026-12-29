@@ -144,7 +144,7 @@ bench.setProblem({
   title: "Ratings per title",
   concept: "aggregate-null",
   prompt: "Average stars per title. Include the book with no reviews.",
-  sql: "",               // omit/empty = write from memory (recall problem)
+  starter: "",           // omit/empty = write from memory (recall problem)
   test: { rows: [["Database Internals", 4.5]], order: false },
 });
 ```
