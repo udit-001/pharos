@@ -21,14 +21,14 @@ func init() {
 			Path:   "npm/mermaid@11.17.2/dist/mermaid.min.js",
 			SHA256: "581ed7d74bd9048d0e3a91363927d72ef22942d7722546b27f7cc29e35390eb8"},
 
-		// sql-workbench v0.7.0 — single-file web component (LEARN-194),
-		// released from udit-001/sql-workbench. v0.7.0 adds graded problem
+		// sql-workbench v0.8.0 — single-file web component (LEARN-194),
+		// released from udit-001/sql-workbench. Includes graded problem
 		// slots (test/concept/label, runGraded, step events, actor
 		// attribution — LEARN-236) which the exec channel (LEARN-237)
 		// drives; pre-v0.7 bundles reply with outcomes but no verdicts.
-		{Lib: "sql-workbench", Version: "v0.7.0", File: "sql-workbench.js",
-			Path:   "gh/udit-001/sql-workbench@v0.7.0/dist/sql-workbench.js",
-			SHA256: "53235115a831aee08469dba22f385c1b9dc95f19513e9ec08e8d68151a3b80b7"},
+		{Lib: "sql-workbench", Version: "v0.8.0", File: "sql-workbench.js",
+			Path:   "gh/udit-001/sql-workbench@v0.8.0/dist/sql-workbench.js",
+			SHA256: "f6fde301c0d8a64fdbb674e79fa71149f4601c36fcc7ae30c1ea7b5b8fbd475c"},
 
 		{Lib: "3dmol", Version: "3.0.0", File: "3Dmol-min.js",
 			Path:   "npm/3dmol@3.0.0/build/3Dmol-min.js",
