@@ -41,15 +41,18 @@ var workbenchLogCmd = &cobra.Command{
 	Long: `Show recent workbench events for the current workspace, newest first.
 
 Events from all namespaces are merged by default. Filter with --namespace,
---type, or --actor (who ran it: learner or agent). The output is one line
-per event, never truncated — the agent reads the full log.
+--type, or --actor (who ran it: learner or agent). --namespace matches the
+exact namespace and everything under it: lesson-3 selects every box in the
+lesson, while lesson-3/p2 selects one box. The output is one line per event,
+never truncated — the agent reads the full log.
 
 Examples:
   pharos workbench log
   pharos workbench log --limit 100
   pharos workbench log --type query
   pharos workbench log --type step --actor learner
-  pharos workbench log --namespace bench
+  pharos workbench log --namespace lesson-3
+  pharos workbench log --namespace lesson-3/p2
   pharos workbench log --json`,
 	Args: cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, args []string) error {
@@ -113,7 +116,7 @@ Examples:
 		// and error text must survive intact.
 		fmt.Println()
 		for _, ev := range events {
-			fmt.Printf("  %s  %-10s  %s\n", ev.Ts, ev.Type, strings.TrimSpace(ev.Payload))
+			fmt.Printf("  %s  %-16s  %-10s  %s\n", ev.Ts, ev.Namespace, ev.Type, strings.TrimSpace(ev.Payload))
 		}
 		fmt.Println()
 		return nil
@@ -274,7 +277,7 @@ Examples:
 
 func init() {
 	workbenchLogCmd.Flags().Int("limit", 200, "Maximum events to show")
-	workbenchLogCmd.Flags().String("namespace", "", "Filter by namespace")
+	workbenchLogCmd.Flags().String("namespace", "", "Filter by namespace (exact, or a lesson prefix such as lesson-3)")
 	workbenchLogCmd.Flags().String("type", "", "Filter by event type (query, step, error, info, dataset)")
 	workbenchLogCmd.Flags().String("actor", "", "Filter by actor (learner, agent)")
 	workbenchLogCmd.Flags().StringP("workspace", "w", "", "Workspace name")

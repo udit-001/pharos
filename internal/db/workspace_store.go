@@ -1879,8 +1879,9 @@ func (w *WorkspaceStore) AddWorkbenchEvent(id, namespace, eventType, ts, payload
 
 // GetWorkbenchEvents returns workbench events for this workspace, ordered
 // by timestamp descending (newest first). Optional filters: namespace
-// (empty = all), eventType (empty = all), actor (empty = all; matches the
-// payload's actor field), limit (0 = default 200).
+// (empty = all; matches the exact namespace or any box under it, so
+// "lesson-3" includes "lesson-3/p1"), eventType (empty = all), actor
+// (empty = all; matches the payload's actor field), limit (0 = default 200).
 func (w *WorkspaceStore) GetWorkbenchEvents(namespace, eventType, actor string, limit int) ([]WorkbenchEvent, error) {
 	if limit <= 0 {
 		limit = 200
@@ -1893,8 +1894,9 @@ func (w *WorkspaceStore) GetWorkbenchEvents(namespace, eventType, actor string, 
 	args := []interface{}{w.ws.ID}
 
 	if namespace != "" {
-		query += " AND namespace = ?"
-		args = append(args, namespace)
+		query += ` AND (namespace = ? OR namespace LIKE ? ESCAPE '\')`
+		escaped := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(namespace)
+		args = append(args, namespace, escaped+"/%")
 	}
 	if eventType != "" {
 		query += " AND type = ?"

@@ -149,6 +149,34 @@ func TestWorkbenchLog_FilterActor(t *testing.T) {
 	}
 }
 
+func TestWorkbenchLog_NamespacePrefixAndExact(t *testing.T) {
+	store, cleanup := newTestStore(t)
+	defer cleanup()
+	store.AddWorkspace(db.Workspace{Name: "ws1", Path: t.TempDir()})
+
+	seedWorkbenchEvents(t, store, "ws1", []db.WorkbenchEvent{
+		{ID: "ev-1", Namespace: "lesson-3/p1", Type: "query", Ts: "2026-01-01T00:00:00Z", Payload: `{"sql":"SELECT p1","ok":true}`},
+		{ID: "ev-2", Namespace: "lesson-3/p2", Type: "query", Ts: "2026-01-02T00:00:00Z", Payload: `{"sql":"SELECT p2","ok":true}`},
+		{ID: "ev-3", Namespace: "lesson-30/p1", Type: "query", Ts: "2026-01-03T00:00:00Z", Payload: `{"sql":"SELECT other lesson","ok":true}`},
+	})
+
+	out := runWithStore(t, []string{"workbench", "log", "-w", "ws1", "--namespace", "lesson-3"}, store)
+	if !strings.Contains(out, "SELECT p1") || !strings.Contains(out, "SELECT p2") {
+		t.Errorf("lesson-3 should match all boxes under it:\n%s", out)
+	}
+	if strings.Contains(out, "SELECT other lesson") {
+		t.Errorf("lesson-3 should not match lesson-30:\n%s", out)
+	}
+	if !strings.Contains(out, "lesson-3/p1") || !strings.Contains(out, "lesson-3/p2") {
+		t.Errorf("each log line should show its namespace:\n%s", out)
+	}
+
+	out = runWithStore(t, []string{"workbench", "log", "-w", "ws1", "--namespace", "lesson-3/p2"}, store)
+	if !strings.Contains(out, "SELECT p2") || strings.Contains(out, "SELECT p1") {
+		t.Errorf("exact lesson-3/p2 should filter one box:\n%s", out)
+	}
+}
+
 func TestWorkbenchLog_InvalidActor(t *testing.T) {
 	store, cleanup := newTestStore(t)
 	defer cleanup()

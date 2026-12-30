@@ -2494,6 +2494,37 @@ func TestGetWorkbenchEvents(t *testing.T) {
 	}
 }
 
+func TestGetWorkbenchEvents_NamespacePrefix(t *testing.T) {
+	store := newTestStore(t)
+	ws := seedWorkspace(t, store, "ws1")
+
+	ws.AddWorkbenchEvent("ev-1", "lesson-3/p1", "query", "2026-01-01T00:00:00Z", `{}`)
+	ws.AddWorkbenchEvent("ev-2", "lesson-3/p2", "query", "2026-01-02T00:00:00Z", `{}`)
+	ws.AddWorkbenchEvent("ev-3", "lesson-30/p1", "query", "2026-01-03T00:00:00Z", `{}`)
+	ws.AddWorkbenchEvent("ev-4", "lesson-4/p1", "query", "2026-01-04T00:00:00Z", `{}`)
+
+	events, err := ws.GetWorkbenchEvents("lesson-3", "", "", 0)
+	if err != nil {
+		t.Fatalf("GetWorkbenchEvents lesson-3: %v", err)
+	}
+	if len(events) != 2 {
+		t.Fatalf("lesson-3 prefix matched %d events, want 2: %+v", len(events), events)
+	}
+	for _, ev := range events {
+		if ev.ID != "ev-1" && ev.ID != "ev-2" {
+			t.Errorf("lesson-3 prefix matched %s (%s), want only lesson-3 boxes", ev.ID, ev.Namespace)
+		}
+	}
+
+	events, err = ws.GetWorkbenchEvents("lesson-3/p2", "", "", 0)
+	if err != nil {
+		t.Fatalf("GetWorkbenchEvents lesson-3/p2: %v", err)
+	}
+	if len(events) != 1 || events[0].ID != "ev-2" {
+		t.Errorf("exact box filter = %+v, want ev-2 only", events)
+	}
+}
+
 func TestGetWorkbenchEvents_NewestFirst(t *testing.T) {
 	store := newTestStore(t)
 	ws := seedWorkspace(t, store, "ws1")

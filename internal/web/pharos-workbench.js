@@ -197,14 +197,19 @@
 
   var token = cfg.workbenchToken || '';
   var replyURL = '/api/workspaces/name/' + encodeURIComponent(cfg.workspace) + '/workbench-replies';
-  var byNamespace = {};
 
   function benchFor(ns) {
-    if (byNamespace[ns]) return byNamespace[ns];
-    var el = document.querySelector('sql-workbench[namespace="' + ns + '"]') ||
-             (ns === 'default' ? document.querySelector('sql-workbench:not([namespace])') : null);
-    if (el) byNamespace[ns] = el;
-    return el;
+    var matches = [];
+    var all = document.querySelectorAll('sql-workbench');
+    for (var i = 0; i < all.length; i++) {
+      var el = all[i];
+      var attr = el.getAttribute('namespace');
+      if (attr === ns || (ns === 'default' && attr === null)) matches.push(el);
+    }
+    if (matches.length > 1) {
+      return { error: 'duplicate namespace "' + ns + '". ' + matches.length + ' connected <sql-workbench> elements share it. Give each box a unique namespace (<lesson>/<box>).' };
+    }
+    return { el: matches[0] || null };
   }
 
   var cmdChain = Promise.resolve();
@@ -231,7 +236,9 @@
       };
 
       if (!cmd || !cmd.id || !cmd.op) { done({ ok: false, error: 'malformed command' }); return; }
-      var el = benchFor(cmd.namespace || 'default');
+      var found = benchFor(cmd.namespace || 'default');
+      if (found.error) { done({ ok: false, error: found.error }); return; }
+      var el = found.el;
       if (!el) { done({ ok: false, error: 'no bench element with namespace "' + (cmd.namespace || 'default') + '" on this page' }); return; }
 
       try {

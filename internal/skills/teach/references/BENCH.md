@@ -8,10 +8,15 @@ involves SQL practice or database queries.
 The workbench is a web component, not an iframe:
 
 ```html
-<sql-workbench namespace="lesson-N" mode="card"
+<sql-workbench namespace="lesson-3/p1" mode="card"
                dataset="movies"
                sql="SELECT * FROM movies LIMIT 10;"></sql-workbench>
 ```
+
+One namespace per box, grouped by lesson: `<lesson>/<box>`, such as
+`lesson-3/p1` and `lesson-3/p2`. Every box on a page needs a unique
+namespace. Two boxes sharing one namespace mix their journals and imported
+CSVs, and the relay rejects the duplicate.
 
 The server injects the component script when it sees the `<sql-workbench>`
 element — the page ships no scripts. It also resolves a bare-slug `dataset`
@@ -21,8 +26,8 @@ component shares the page's context and journals every run to the host.
 
 **Attributes:**
 
-- `namespace` — isolates per-lesson journals; one namespace per lesson
-  (a query in lesson-1 never appears in lesson-2's journal)
+- `namespace` — isolates this box's journal: `<lesson>/<box>`, unique per
+  box on the page (e.g. `lesson-3/p1`, `lesson-3/p2`)
 - `mode` — `"card"` for interactive practice, `"full"` for expanded view
 - `dataset` — the installed dataset's bare slug (e.g. `movies`); the server
   resolves it when it serves the page. A root-relative path or absolute URL
@@ -85,13 +90,13 @@ working state — whatever the learner changed or imported is invisible
 to exec. `--check` names the op explicitly.
 
 ```bash
-pharos workbench exec --namespace lesson-1 \
+pharos workbench exec --namespace lesson-3/p1 \
     --sql "SELECT count(*) FROM movies"
 #   PASS — attempt matched the problem's test   (or FAIL + first-diff detail)
 #   outcome: {"kind":"ok","rowCount":12,...}
 
 pharos workbench verify ./revenue-top5.json --sql ./reference.sql \
-    --namespace lesson-1
+    --namespace lesson-3/p1
 #   composes: setProblem → check reference → restore previous problem
 ```
 
@@ -118,7 +123,7 @@ setProblem(problem) → check(reference.sql) → expect pass
 
 Done when: the reference solution passes against the problem's `test`,
 a deliberately-wrong query misses, and the journal shows both attempts
-(`workbench log --namespace <lesson> --type step --actor agent`).
+(`workbench log --namespace lesson-3/p1 --type step --actor agent`).
 `workbench verify` does the load, reference check, and restore itself.
 Skip reset: it only wipes the learner's experiments.
 
@@ -154,7 +159,7 @@ check) and `error: "no such column"` (the problem PASSES on that
 verbatim engine error).
 
 ```html
-<sql-workbench namespace="lesson-3" dataset="books" mode="card"
+<sql-workbench namespace="lesson-3/p1" dataset="books" mode="card"
                concept="left-join" label="Books nobody reviewed"
                test='[["The Pragmatic Programmer"],["Database Internals"]]'>
   Find every book that has no reviews.
@@ -198,7 +203,8 @@ Read the learner's Check attempts:
 pharos workbench log --namespace lesson-3 --type step --actor learner
 ```
 
-Read them like journal events: scaffold into the miss
+`--namespace lesson-3` covers every box in the lesson. `--namespace lesson-3/p2`
+filters to one box. Read them like journal events: scaffold into the miss
 ([journal interpretation](#journal-interpretation)). A concept the
 learner repeatedly misses on gets **promoted** to a tracked question —
 same rule as an inline check they keep failing. Only `actor: learner`
@@ -237,7 +243,7 @@ Every query the learner runs is journaled by the bench. Read it with the CLI
 [pharos-cli.md](pharos-cli.md#sql-workbench)):
 
 ```bash
-pharos workbench log --namespace lesson-1 --type query --limit 50
+pharos workbench log --namespace lesson-3/p1 --type query --limit 50
 pharos workbench log --json   # machine-readable, all namespaces merged
 ```
 

@@ -85,11 +85,12 @@ func (h *execHub) remove(id string) {
 // delivery parameters. The command shape mirrors the bench's
 // bench-kit/commands.ts contract (LEARN-236): run | check | setProblem | reset.
 type workbenchCommand struct {
-	ID      string          `json:"id"`
-	Op      string          `json:"op"`
-	Sql     string          `json:"sql,omitempty"`
-	Actor   string          `json:"actor,omitempty"`
-	Problem json.RawMessage `json:"problem,omitempty"`
+	ID        string          `json:"id"`
+	Op        string          `json:"op"`
+	Sql       string          `json:"sql,omitempty"`
+	Actor     string          `json:"actor,omitempty"`
+	Problem   json.RawMessage `json:"problem,omitempty"`
+	Namespace string          `json:"namespace,omitempty"`
 }
 
 type workbenchExecRequest struct {
@@ -155,6 +156,7 @@ func handleWorkbenchExec(store *db.Store, broker *Broker, hub *execHub) http.Han
 		if req.Command.ID == "" {
 			req.Command.ID = fmt.Sprintf("cmd-%d", time.Now().UnixNano())
 		}
+		req.Command.Namespace = req.Namespace
 
 		cmdJSON, err := json.Marshal(req.Command)
 		if err != nil {

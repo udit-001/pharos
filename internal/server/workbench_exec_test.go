@@ -113,6 +113,9 @@ func TestWorkbenchExec_BroadcastAndReply(t *testing.T) {
 	if cmd["id"] != "c1" || cmd["op"] != "run" || cmd["sql"] != "SELECT title FROM books" {
 		t.Fatalf("command payload wrong: %s", string(ev.Data))
 	}
+	if cmd["namespace"] != "lesson-1" {
+		t.Fatalf("command must carry the target namespace, got: %s", string(ev.Data))
+	}
 
 	// The relay posts the reply; the exec call must return it verbatim.
 	replyBody := `{"id":"c1","reply":{"id":"c1","ok":true,"op":"run","outcome":{"kind":"ok","rowCount":2},"verdict":{"outcome":"pass"}}}`
